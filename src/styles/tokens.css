@@ -1,0 +1,58 @@
+/* Design tokens: docs/specs/2026-12-18-resik-v1-design.md section 9.3.
+   Contrast ratios are WCAG 2.x, measured against --surface. */
+:root {
+  color-scheme: light dark;
+
+  --bg: #f6f7f8;
+  --surface: #ffffff;
+  --text: #1b1f24;          /* 16.6:1 */
+  --text-muted: #5a6370;    /* 6.1:1 */
+  --accent: #0f6e64;        /* 6.1:1 */
+  --on-accent: #ffffff;
+  --ok: #15803d;            /* 5.0:1 */
+  --warn: #b45309;          /* 5.0:1 */
+  --danger: #b42318;        /* 6.6:1 */
+  --border: #c9ced6;        /* decorative divider */
+  --border-strong: #8a929c; /* 3.2:1, control edges */
+
+  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --fs-caption: 12px;
+  --fs-table: 13px;
+  --fs-body: 14px;
+  --fs-title: 20px;
+  --fs-figure: 28px;
+
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+
+  --ctl: 32px;
+  --radius-ctl: 4px;
+  --radius-panel: 6px;
+  --motion: 140ms;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171b;
+    --surface: #1c2026;
+    --text: #e7e9ec;          /* 13.5:1 */
+    --text-muted: #a3abb6;    /* 7.1:1 */
+    --accent: #3fc1ae;        /* 7.4:1 */
+    --on-accent: #0b1f1c;
+    --ok: #4ade80;            /* 9.4:1 */
+    --warn: #f0a04b;          /* 7.7:1 */
+    --danger: #f07167;        /* 5.7:1 */
+    --border: #2e333b;
+    --border-strong: #6b7480; /* 3.5:1 */
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion: 0ms;
+  }
+}

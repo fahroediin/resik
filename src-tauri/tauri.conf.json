@@ -1,0 +1,52 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Resik",
+  "version": "1.0.0",
+  "identifier": "io.github.fahroediin.resik",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Resik",
+        "width": 1100,
+        "height": 720,
+        "minWidth": 960,
+        "minHeight": 640,
+        "center": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Fahrudin",
+    "copyright": "Copyright (c) 2026 Fahrudin. MIT License.",
+    "shortDescription": "Monitor, pembersih aman, dan pemindai virus untuk Windows",
+    "longDescription": "Resik menunjukkan apa yang membebani laptop dan memenuhi SSD, membersihkan cache dengan aman, dan memindai virus memakai mesin Microsoft Defender.",
+    "license": "MIT",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["Indonesian", "English"],
+        "displayLanguageSelector": false
+      }
+    }
+  }
+}
