@@ -28,7 +28,7 @@ chrono = { version = "0.4.46", default-features = false, features = ["clock", "s
 uuid = { version = "1.29.3", features = ["v4"] }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_System_Threading", "Win32_System_Registry", "Win32_Storage_FileSystem"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_UI_Shell", "Win32_System_Threading", "Win32_System_Registry", "Win32_Storage_FileSystem", "Win32_System_Com"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

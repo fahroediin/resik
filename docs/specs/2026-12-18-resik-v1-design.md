@@ -371,6 +371,9 @@ macOS (CI saja):
 - Linux: target build `ubuntu-22.04` untuk kompatibilitas glibc; AppImage, `.deb`, `.rpm`.
 - ClamAV tidak pernah dipasang otomatis; Resik hanya memakai bila sudah ada.
 - Installer Windows per-pengguna; jadwal otomatis default mati; prototipe PowerShell tidak masuk repo publik.
+- Penjaga 7.3 lebih ketat dari teksnya: folder berisi file pengguna (Documents, Desktop, Downloads, Pictures, Videos/Movies, Music, OneDrive, iCloud, Dropbox, dan lokasi aslinya dari Known Folders Windows atau `user-dirs.dirs` Linux) dilarang sampai ke dalamnya, bukan hanya folder itu dan induknya. Di macOS dan Linux, pohon sistem (`/System`, `/Library`, `/usr`, `/etc`, `/lib*`, `/boot`, dan seterusnya) juga dilarang sampai ke dalamnya, karena tidak ada target di sana. Folder sistem Windows tetap hanya dilarang sebagai folder itu dan induknya, karena `C:\Windows\Temp` adalah target.
+- Cache Chromium (Chrome, Edge, Brave) diambil per profil: `User Data\*\Cache`, `Code Cache`, `GPUCache`. Trash Linux dibersihkan lewat `files` dan `info`, bukan folder Trash-nya.
+- `resik --job measure` mencetak ukuran setiap target di mesin itu tanpa menghapus apa pun, untuk pemeriksaan manual dan laporan bug.
 
 ## 12. Yang diserahkan ke pembangun
 

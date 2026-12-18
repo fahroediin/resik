@@ -2,6 +2,8 @@
 // capabilities by the UI (Tahap 5), Trigger::Schedule by schedules (Tahap 11).
 #[allow(dead_code)]
 mod applog;
+#[allow(dead_code)]
+mod cleaner;
 mod cli;
 #[allow(dead_code)]
 mod elevation;

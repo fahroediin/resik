@@ -59,6 +59,25 @@ pub fn launch_from_pkexec(code: Option<i32>) -> Launch {
     }
 }
 
+/// Symlinks everywhere, plus junctions, mount points and other reparse points on Windows.
+#[cfg(windows)]
+pub fn is_link_like(meta: &std::fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt;
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+    meta.file_type().is_symlink() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+}
+
+#[cfg(not(windows))]
+pub fn is_link_like(meta: &std::fs::Metadata) -> bool {
+    meta.file_type().is_symlink()
+}
+
+/// Real locations of the user's own folders (Documents, Downloads, ...) when
+/// the OS lets users move them. The cleaner's guard never touches these.
+pub fn user_folders() -> Vec<String> {
+    imp::user_folders()
+}
+
 /// The file to run with admin rights (the AppImage itself on Linux).
 pub fn elevation_exe() -> io::Result<PathBuf> {
     imp::elevation_exe()

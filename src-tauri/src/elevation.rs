@@ -9,7 +9,7 @@
 
 use crate::cli::{ElevatedAction, ElevatedArgs, RequestId};
 use crate::paths::{APP_ID, Os};
-use crate::platform::{self, Launch};
+use crate::platform::{self, Launch, is_link_like};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::fmt;
@@ -121,19 +121,6 @@ pub fn check_user_data_shape(os: Os, raw: &str) -> Result<(), ElevationError> {
 }
 
 // ---------------------------------------------------------------- links and ownership
-
-/// Symlinks everywhere, plus junctions and other reparse points on Windows.
-#[cfg(windows)]
-fn is_link_like(meta: &fs::Metadata) -> bool {
-    use std::os::windows::fs::MetadataExt;
-    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-    meta.file_type().is_symlink() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
-}
-
-#[cfg(not(windows))]
-fn is_link_like(meta: &fs::Metadata) -> bool {
-    meta.file_type().is_symlink()
-}
 
 fn ensure_not_link(path: &Path) -> Result<(), ElevationError> {
     match fs::symlink_metadata(path) {

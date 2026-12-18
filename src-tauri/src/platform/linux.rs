@@ -21,6 +21,20 @@ pub fn capabilities() -> Capabilities {
     }
 }
 
+/// XDG user folders from `user-dirs.dirs` (they are often translated, e.g. "Dokumen").
+pub fn user_folders() -> Vec<String> {
+    let Some(home) = std::env::var("HOME").ok().filter(|h| h.starts_with('/')) else {
+        return vec![];
+    };
+    let config = std::env::var("XDG_CONFIG_HOME")
+        .ok()
+        .filter(|c| c.starts_with('/'))
+        .unwrap_or_else(|| format!("{home}/.config"));
+    std::fs::read_to_string(format!("{config}/user-dirs.dirs"))
+        .map(|text| crate::cleaner::guard::parse_user_dirs(&text, &home))
+        .unwrap_or_default()
+}
+
 /// Inside an AppImage the binary sits in a FUSE mount root cannot read,
 /// so elevate the AppImage file itself.
 pub fn elevation_exe() -> io::Result<PathBuf> {

@@ -17,6 +17,8 @@ pub enum Job {
     ElevationCheck,
     /// Print what this OS build supports as JSON (CI smoke test C-02).
     Capabilities,
+    /// Print what each cleaner target would free on this machine. Read-only.
+    Measure,
 }
 
 impl Job {
@@ -25,6 +27,7 @@ impl Job {
             "noop" => Some(Self::Noop),
             "elevation-check" => Some(Self::ElevationCheck),
             "capabilities" => Some(Self::Capabilities),
+            "measure" => Some(Self::Measure),
             _ => None,
         }
     }
@@ -34,6 +37,7 @@ impl Job {
             Self::Noop => "noop",
             Self::ElevationCheck => "elevation-check",
             Self::Capabilities => "capabilities",
+            Self::Measure => "measure",
         }
     }
 }
@@ -176,6 +180,7 @@ mod tests {
         assert_eq!(p(&["--job", "noop"]), Ok(Mode::Job(Job::Noop)));
         assert_eq!(p(&["--job", "elevation-check"]), Ok(Mode::Job(Job::ElevationCheck)));
         assert_eq!(p(&["--job", "capabilities"]), Ok(Mode::Job(Job::Capabilities)));
+        assert_eq!(p(&["--job", "measure"]), Ok(Mode::Job(Job::Measure)));
     }
 
     #[test]

@@ -14,6 +14,11 @@ pub fn capabilities() -> Capabilities {
     }
 }
 
+/// macOS user folders cannot be relocated; the guard's defaults cover them.
+pub fn user_folders() -> Vec<String> {
+    vec![]
+}
+
 pub fn elevation_exe() -> io::Result<PathBuf> {
     std::env::current_exe()
 }

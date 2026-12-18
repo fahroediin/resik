@@ -17,6 +17,43 @@ pub fn capabilities() -> Capabilities {
     }
 }
 
+/// Known folders, so a Documents folder moved to OneDrive or another drive is still protected.
+pub fn user_folders() -> Vec<String> {
+    use windows_sys::Win32::System::Com::CoTaskMemFree;
+    use windows_sys::Win32::UI::Shell::{
+        FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures,
+        FOLDERID_Videos, SHGetKnownFolderPath,
+    };
+    let ids = [
+        FOLDERID_Documents,
+        FOLDERID_Desktop,
+        FOLDERID_Downloads,
+        FOLDERID_Pictures,
+        FOLDERID_Videos,
+        FOLDERID_Music,
+    ];
+    let mut out = vec![];
+    for id in ids {
+        let mut raw: *mut u16 = std::ptr::null_mut();
+        // SAFETY: id is a valid GUID; on success raw is a NUL-terminated string
+        // allocated by the shell, which we free with CoTaskMemFree.
+        unsafe {
+            let hr = SHGetKnownFolderPath(&id, 0, std::ptr::null_mut(), &mut raw);
+            if hr >= 0 && !raw.is_null() {
+                let mut len = 0;
+                while *raw.add(len) != 0 {
+                    len += 1;
+                }
+                out.push(String::from_utf16_lossy(std::slice::from_raw_parts(raw, len)));
+            }
+            if !raw.is_null() {
+                CoTaskMemFree(raw as *const _);
+            }
+        }
+    }
+    out
+}
+
 pub fn elevation_exe() -> io::Result<PathBuf> {
     std::env::current_exe()
 }
