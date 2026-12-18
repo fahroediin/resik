@@ -1,4 +1,4 @@
-use super::{Capabilities, Launch, VirusEngine};
+use super::{Capabilities, Launch, VirusEngine, launch_from_pkexec};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -30,14 +30,9 @@ pub fn elevation_exe() -> io::Result<PathBuf> {
     }
 }
 
-/// pkexec: exit 126 = dialog dismissed, 127 = not authorised.
 pub fn launch_elevated(exe: &Path, args: &[String]) -> io::Result<Launch> {
     let pkexec = find_in_path("pkexec")
         .ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "pkexec is not available"))?;
     let status = Command::new(pkexec).arg(exe).args(args).status()?;
-    Ok(match status.code() {
-        Some(126) | Some(127) => Launch::Cancelled,
-        Some(code) => Launch::Exited(code),
-        None => Launch::Exited(1),
-    })
+    Ok(launch_from_pkexec(status.code()))
 }

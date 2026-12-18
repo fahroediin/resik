@@ -122,19 +122,17 @@ pub fn check_user_data_shape(os: Os, raw: &str) -> Result<(), ElevationError> {
 
 // ---------------------------------------------------------------- links and ownership
 
+/// Symlinks everywhere, plus junctions and other reparse points on Windows.
+#[cfg(windows)]
 fn is_link_like(meta: &fs::Metadata) -> bool {
-    if meta.file_type().is_symlink() {
-        return true;
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::MetadataExt;
-        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-        if meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-            return true;
-        }
-    }
-    false
+    use std::os::windows::fs::MetadataExt;
+    const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
+    meta.file_type().is_symlink() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+}
+
+#[cfg(not(windows))]
+fn is_link_like(meta: &fs::Metadata) -> bool {
+    meta.file_type().is_symlink()
 }
 
 fn ensure_not_link(path: &Path) -> Result<(), ElevationError> {
@@ -163,10 +161,10 @@ pub fn validate_user_data(os: Os, raw: &str) -> Result<PathBuf, ElevationError> 
         if owner == 0 || fs::metadata(&data)?.uid() != owner {
             return Err(ElevationError::NotOwned);
         }
-        if let Some(pk) = std::env::var("PKEXEC_UID").ok().and_then(|v| v.parse::<u32>().ok()) {
-            if pk != owner {
-                return Err(ElevationError::NotOwned);
-            }
+        // pkexec tells us who asked; it must be the owner of this data folder.
+        let caller = std::env::var("PKEXEC_UID").ok().and_then(|v| v.parse::<u32>().ok());
+        if caller.is_some_and(|uid| uid != owner) {
+            return Err(ElevationError::NotOwned);
         }
     }
     Ok(data)
@@ -289,6 +287,10 @@ pub fn run_as_admin(data: &Path, action: ElevatedAction, payload: &Value) -> Out
         Ok(Launch::Cancelled) => {
             cleanup(data, &id);
             Outcome::Cancelled
+        }
+        Ok(Launch::Denied) => {
+            cleanup(data, &id);
+            Outcome::Failed("admin rights were not granted".into())
         }
         Err(e) => {
             cleanup(data, &id);

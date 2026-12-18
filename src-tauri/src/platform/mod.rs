@@ -43,7 +43,20 @@ pub fn capabilities() -> Capabilities {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Launch {
     Exited(i32),
+    /// The user closed or declined the admin prompt.
     Cancelled,
+    /// The prompt was answered but admin rights were refused (wrong password, policy).
+    Denied,
+}
+
+/// Map a pkexec exit code. Kept here, not in linux.rs, so it is tested on every host.
+pub fn launch_from_pkexec(code: Option<i32>) -> Launch {
+    match code {
+        Some(126) => Launch::Cancelled,
+        Some(127) => Launch::Denied,
+        Some(code) => Launch::Exited(code),
+        None => Launch::Exited(1),
+    }
 }
 
 /// The file to run with admin rights (the AppImage itself on Linux).
@@ -139,6 +152,16 @@ mod tests {
         assert_eq!(sh_quote("abc"), "'abc'");
         assert_eq!(sh_quote("it's"), r"'it'\''s'");
         assert_eq!(sh_quote("a b; rm -rf /"), "'a b; rm -rf /'");
+    }
+
+    // pkexec: 126 = dialog dismissed, 127 = wrong password or policy said no.
+    #[test]
+    fn pkexec_exit_codes() {
+        assert_eq!(launch_from_pkexec(Some(0)), Launch::Exited(0));
+        assert_eq!(launch_from_pkexec(Some(1)), Launch::Exited(1));
+        assert_eq!(launch_from_pkexec(Some(126)), Launch::Cancelled);
+        assert_eq!(launch_from_pkexec(Some(127)), Launch::Denied);
+        assert_eq!(launch_from_pkexec(None), Launch::Exited(1));
     }
 
     #[test]
