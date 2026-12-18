@@ -5,11 +5,22 @@ use crate::applog::{self, Trigger};
 use crate::cli::{ElevatedAction, Job};
 use crate::elevation::{self, Outcome};
 use crate::paths::AppPaths;
+use crate::platform;
 use serde_json::json;
 
 const LOG_KEEP_DAYS: u64 = 30;
 
 pub fn run(job: Job) -> i32 {
+    if job == Job::Capabilities {
+        // Read-only probe: no data folder, no log entry.
+        return match serde_json::to_string(&platform::capabilities()) {
+            Ok(text) => {
+                println!("{text}");
+                0
+            }
+            Err(_) => 1,
+        };
+    }
     let Ok(paths) = AppPaths::from_env() else {
         return 1;
     };
@@ -19,6 +30,7 @@ pub fn run(job: Job) -> i32 {
 
     let (code, data) = match job {
         Job::Noop => (0, json!({})),
+        Job::Capabilities => unreachable!("handled above"),
         Job::ElevationCheck => {
             let outcome =
                 elevation::run_as_admin(&paths.data_dir, ElevatedAction::Noop, &json!({"ping": "resik"}));

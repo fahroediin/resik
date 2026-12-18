@@ -15,6 +15,8 @@ pub enum Mode {
 pub enum Job {
     Noop,
     ElevationCheck,
+    /// Print what this OS build supports as JSON (CI smoke test C-02).
+    Capabilities,
 }
 
 impl Job {
@@ -22,6 +24,7 @@ impl Job {
         match name {
             "noop" => Some(Self::Noop),
             "elevation-check" => Some(Self::ElevationCheck),
+            "capabilities" => Some(Self::Capabilities),
             _ => None,
         }
     }
@@ -30,6 +33,7 @@ impl Job {
         match self {
             Self::Noop => "noop",
             Self::ElevationCheck => "elevation-check",
+            Self::Capabilities => "capabilities",
         }
     }
 }
@@ -171,6 +175,7 @@ mod tests {
     fn known_jobs_parse() {
         assert_eq!(p(&["--job", "noop"]), Ok(Mode::Job(Job::Noop)));
         assert_eq!(p(&["--job", "elevation-check"]), Ok(Mode::Job(Job::ElevationCheck)));
+        assert_eq!(p(&["--job", "capabilities"]), Ok(Mode::Job(Job::Capabilities)));
     }
 
     #[test]
