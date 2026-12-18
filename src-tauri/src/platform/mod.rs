@@ -1,0 +1,148 @@
+//! Platform layer (design 7.1). Everything that differs per OS lives behind
+//! this module; the rest of the app asks `capabilities()` instead of guessing.
+
+use serde::Serialize;
+use std::io;
+use std::path::{Path, PathBuf};
+
+#[cfg(windows)]
+#[path = "windows.rs"]
+mod imp;
+
+#[cfg(target_os = "macos")]
+#[path = "macos.rs"]
+mod imp;
+
+#[cfg(target_os = "linux")]
+#[path = "linux.rs"]
+mod imp;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum VirusEngine {
+    Defender,
+    ClamAv,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Capabilities {
+    pub os: &'static str,
+    /// An admin prompt is available (UAC, macOS dialog, pkexec).
+    pub elevation: bool,
+    pub virus_engine: VirusEngine,
+    pub scheduler: bool,
+    /// Startup items can be switched on and off from Resik.
+    pub startup_toggle: bool,
+}
+
+pub fn capabilities() -> Capabilities {
+    imp::capabilities()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Launch {
+    Exited(i32),
+    Cancelled,
+}
+
+/// The file to run with admin rights (the AppImage itself on Linux).
+pub fn elevation_exe() -> io::Result<PathBuf> {
+    imp::elevation_exe()
+}
+
+/// Run `exe args...` through the OS admin prompt and wait for it.
+pub fn launch_elevated(exe: &Path, args: &[String]) -> io::Result<Launch> {
+    imp::launch_elevated(exe, args)
+}
+
+/// Quote one argument for a Windows command line (CommandLineToArgvW rules).
+#[allow(dead_code)]
+pub fn quote_windows_arg(arg: &str) -> String {
+    let needs_quotes = arg.is_empty() || arg.chars().any(|c| matches!(c, ' ' | '\t' | '\n' | '\x0b' | '"'));
+    if !needs_quotes {
+        return arg.to_string();
+    }
+    let mut out = String::from("\"");
+    let mut backslashes = 0usize;
+    for c in arg.chars() {
+        match c {
+            '\\' => backslashes += 1,
+            '"' => {
+                out.push_str(&"\\".repeat(backslashes * 2 + 1));
+                out.push('"');
+                backslashes = 0;
+            }
+            _ => {
+                out.push_str(&"\\".repeat(backslashes));
+                out.push(c);
+                backslashes = 0;
+            }
+        }
+    }
+    out.push_str(&"\\".repeat(backslashes * 2));
+    out.push('"');
+    out
+}
+
+/// Quote one word for a POSIX shell.
+#[allow(dead_code)]
+pub fn sh_quote(word: &str) -> String {
+    format!("'{}'", word.replace('\'', r"'\''"))
+}
+
+/// Make an AppleScript string literal.
+#[allow(dead_code)]
+pub fn applescript_string(text: &str) -> String {
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // T-07 (skeleton): capabilities match the OS the binary was built for.
+    #[test]
+    fn capabilities_match_the_build_os() {
+        let c = capabilities();
+        #[cfg(windows)]
+        {
+            assert_eq!(c.os, "windows");
+            assert_eq!(c.virus_engine, VirusEngine::Defender);
+            assert!(c.elevation);
+        }
+        #[cfg(target_os = "macos")]
+        {
+            assert_eq!(c.os, "macos");
+            assert_eq!(c.virus_engine, VirusEngine::ClamAv);
+        }
+        #[cfg(target_os = "linux")]
+        {
+            assert_eq!(c.os, "linux");
+            assert_eq!(c.virus_engine, VirusEngine::ClamAv);
+        }
+    }
+
+    #[test]
+    fn windows_argument_quoting() {
+        assert_eq!(quote_windows_arg("abc"), "abc");
+        assert_eq!(quote_windows_arg(""), "\"\"");
+        assert_eq!(quote_windows_arg("a b"), "\"a b\"");
+        assert_eq!(quote_windows_arg(r#"a"b"#), r#""a\"b""#);
+        assert_eq!(quote_windows_arg(r"C:\dir with space\"), r#""C:\dir with space\\""#);
+        assert_eq!(quote_windows_arg(r#"a\"b"#), r#""a\\\"b""#);
+        assert_eq!(quote_windows_arg(r"C:\no\space"), r"C:\no\space");
+    }
+
+    #[test]
+    fn posix_shell_quoting() {
+        assert_eq!(sh_quote("abc"), "'abc'");
+        assert_eq!(sh_quote("it's"), r"'it'\''s'");
+        assert_eq!(sh_quote("a b; rm -rf /"), "'a b; rm -rf /'");
+    }
+
+    #[test]
+    fn applescript_string_quoting() {
+        assert_eq!(applescript_string(r#"a"b\c"#), r#""a\"b\\c""#);
+    }
+}
