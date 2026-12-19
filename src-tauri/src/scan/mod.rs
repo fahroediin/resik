@@ -9,6 +9,7 @@ pub mod mounts;
 
 use crate::paths::Os;
 use crate::platform::{self, DiskSpace};
+use crate::storage;
 use mounts::MountRules;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -373,17 +374,12 @@ impl Summary {
     }
 
     pub fn save(&self, file: &Path) -> io::Result<()> {
-        if let Some(dir) = file.parent() {
-            fs::create_dir_all(dir)?;
-        }
-        let tmp = file.with_extension("json.tmp");
-        fs::write(&tmp, serde_json::to_vec_pretty(self)?)?;
-        fs::rename(&tmp, file)
+        storage::write_json(file, self)
     }
 
     /// Missing or damaged files simply mean "no earlier result".
     pub fn load(file: &Path) -> Option<Self> {
-        serde_json::from_slice(&fs::read(file).ok()?).ok()
+        storage::read_json(file)
     }
 }
 

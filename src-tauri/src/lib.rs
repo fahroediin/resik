@@ -1,5 +1,4 @@
-// Parts not yet called outside tests are wired up later: settings and
-// capabilities by the UI (Tahap 5), Trigger::Schedule by schedules (Tahap 11).
+// Parts not yet called outside tests are wired up later: Trigger::Schedule by schedules (Tahap 11).
 #[allow(dead_code)]
 mod applog;
 #[allow(dead_code)]
@@ -7,7 +6,9 @@ mod cleaner;
 mod cli;
 #[allow(dead_code)]
 mod elevation;
+mod health;
 mod jobs;
+mod monitor;
 #[allow(dead_code)]
 mod paths;
 #[allow(dead_code)]
@@ -16,6 +17,8 @@ mod platform;
 mod scan;
 #[allow(dead_code)]
 mod settings;
+mod storage;
+mod window;
 
 use cli::Mode;
 
@@ -23,7 +26,7 @@ use cli::Mode;
 pub fn entry(args: Vec<String>) -> i32 {
     match cli::parse(args) {
         Ok(Mode::Window) => {
-            run();
+            window::run();
             0
         }
         Ok(Mode::Job(job)) => jobs::run(job),
@@ -33,12 +36,4 @@ pub fn entry(args: Vec<String>) -> i32 {
             2
         }
     }
-}
-
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
-pub fn run() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
-        .run(tauri::generate_context!())
-        .expect("error while running Resik");
 }

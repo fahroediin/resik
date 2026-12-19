@@ -9,6 +9,7 @@ pub mod targets;
 use crate::paths::Os;
 use fsops::{CleanReport, FsError, Measure, Rule};
 use guard::{Guard, Refusal};
+use rayon::prelude::*;
 use std::path::PathBuf;
 use std::time::Duration;
 use targets::{Action, Target};
@@ -75,6 +76,16 @@ pub fn measure_target(
         }
     }
     out
+}
+
+/// Bytes that "select all" would free. Targets are measured in parallel.
+pub fn measure_default(guard: &Guard) -> u64 {
+    let os = Os::current();
+    targets::targets(os)
+        .par_iter()
+        .filter(|t| t.select_all)
+        .map(|t| measure_target(guard, os, t, &|k| std::env::var(k).ok()).measure.bytes)
+        .sum()
 }
 
 /// Clean one folder or file target. Command targets are run elsewhere

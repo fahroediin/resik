@@ -119,6 +119,19 @@ pub fn size_on_disk(_path: &Path, meta: &std::fs::Metadata) -> u64 {
     std::os::unix::fs::MetadataExt::blocks(meta) * 512
 }
 
+/// Whether this process already has admin rights.
+#[cfg(windows)]
+pub fn is_admin() -> bool {
+    // SAFETY: takes no arguments and only reads the process token.
+    unsafe { windows_sys::Win32::UI::Shell::IsUserAnAdmin() != 0 }
+}
+
+#[cfg(unix)]
+pub fn is_admin() -> bool {
+    // SAFETY: geteuid cannot fail.
+    unsafe { libc::geteuid() == 0 }
+}
+
 /// The file to run with admin rights (the AppImage itself on Linux).
 pub fn elevation_exe() -> io::Result<PathBuf> {
     imp::elevation_exe()

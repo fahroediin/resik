@@ -1,11 +1,11 @@
 //! User settings. Written atomically; a corrupt file is kept as `.bak`
 //! and defaults are used, so a bad file never stops the app from opening.
 
+use crate::storage;
 use serde::{Deserialize, Serialize};
-use std::ffi::OsString;
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -31,12 +31,6 @@ pub struct Settings {
     pub theme: Theme,
 }
 
-fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
-    let mut text: OsString = path.as_os_str().to_owned();
-    text.push(suffix);
-    PathBuf::from(text)
-}
-
 pub fn load(path: &Path) -> Settings {
     let Ok(text) = fs::read_to_string(path) else {
         return Settings::default();
@@ -44,19 +38,14 @@ pub fn load(path: &Path) -> Settings {
     match serde_json::from_str(&text) {
         Ok(settings) => settings,
         Err(_) => {
-            let _ = fs::rename(path, with_suffix(path, ".bak"));
+            let _ = fs::rename(path, storage::with_suffix(path, ".bak"));
             Settings::default()
         }
     }
 }
 
 pub fn save(path: &Path, settings: &Settings) -> io::Result<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let tmp = with_suffix(path, ".tmp");
-    fs::write(&tmp, serde_json::to_vec_pretty(settings)?)?;
-    fs::rename(&tmp, path)
+    storage::write_json(path, settings)
 }
 
 #[cfg(test)]
