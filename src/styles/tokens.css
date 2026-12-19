@@ -13,7 +13,7 @@
   --warn: #b45309;          /* 5.0:1 */
   --danger: #b42318;        /* 6.6:1 */
   --border: #c9ced6;        /* decorative divider */
-  --border-strong: #8a929c; /* 3.2:1, control edges */
+  --border-strong: #808893; /* 3.6:1, control edges; 3.3:1 on --bg */
 
   --font: "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, sans-serif;
   --fs-caption: 12px;

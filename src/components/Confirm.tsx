@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { useText } from "../lib/i18n";
 import { Button } from "./Button";
 
@@ -15,7 +15,8 @@ type Props = {
 export function Confirm({ title, text, action, onConfirm, onClose, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const { t } = useText();
-  useEffect(() => {
+  // A layout effect closes the dialog while it is still in the page; later, the focus would be lost.
+  useLayoutEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
     // A long list in the dialog would get the focus otherwise.

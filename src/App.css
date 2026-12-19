@@ -493,6 +493,16 @@ input::placeholder {
   cursor: pointer;
 }
 
+/* On the track, not the button: that fits inside a table row. */
+.switch:focus-visible {
+  outline: none;
+}
+
+.switch:focus-visible .switch-track {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .switch:disabled {
   color: var(--text-muted);
   cursor: default;
@@ -660,6 +670,10 @@ input::placeholder {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.table-row > div:has(> .switch) {
+  overflow: visible;
 }
 
 .process-table :is(.table-head, .table-row) {
