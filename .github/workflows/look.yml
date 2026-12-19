@@ -3,11 +3,13 @@ name: Look
 # Pictures of the real window on macOS and of the admin dialog on Linux, for systems nobody here has.
 on:
   workflow_dispatch:
-  push:
-    branches: [look-tests]
+    inputs:
+      run:
+        description: "Run of the workflow Release to take the packages from; empty: the newest release"
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   look:
@@ -22,10 +24,19 @@ jobs:
           - { name: linux, runner: ubuntu-22.04, package: "*_amd64.deb" }
     steps:
       - uses: actions/checkout@v4
-      - name: Newest published package
+      - name: Package of the chosen run or of the newest release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download --pattern "${{ matrix.package }}" --dir packages
+          RUN: ${{ inputs.run }}
+        run: |
+          if [ -n "$RUN" ]; then
+            gh run download "$RUN" -n packages-${{ matrix.name }} -D all
+            mkdir -p packages
+            find all -name "${{ matrix.package }}" -exec cp {} packages/ \;
+          else
+            gh release download --pattern "${{ matrix.package }}" --dir packages
+          fi
+          ls packages
       - run: bash .github/scripts/look-${{ matrix.name }}.sh
       - if: always()
         uses: actions/upload-artifact@v4

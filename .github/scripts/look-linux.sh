@@ -5,7 +5,7 @@ test -n "${CI:-}" || { echo "Only for CI." >&2; exit 1; }
 mkdir -p pictures
 if [ "${1:-}" != session ]; then
   sudo apt-get update -qq
-  sudo apt-get install -y -qq ./packages/*.deb policykit-1 policykit-1-gnome xvfb openbox xdotool imagemagick x11-utils gdb > /dev/null
+  sudo apt-get install -y -qq ./packages/*.deb policykit-1 policykit-1-gnome xvfb openbox xdotool imagemagick x11-utils gdb zenity > /dev/null
   sudo systemd-run --wait --pipe --quiet --uid="$USER" -p PAMName=login -p WorkingDirectory="$PWD" -E CI=1 \
     /bin/bash .github/scripts/look-linux.sh session > pictures/log.txt 2>&1 || true
   cat pictures/log.txt
@@ -14,9 +14,17 @@ if [ "${1:-}" != session ]; then
 fi
 loginctl list-sessions --no-legend
 export DISPLAY=:7
-Xvfb :7 -screen 0 1280x800x24 & sleep 2
+Xvfb :7 -screen 0 1024x600x24 & sleep 2
 openbox & sleep 1
 /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 & sleep 2
+# Without a desktop, the first GTK app of a session waits for the portal; measure that apart.
+zenity --info --text=plain & plain=$!
+for second in $(seq 60); do
+  xdotool search --onlyvisible --pid $plain > /dev/null 2>&1 && break
+  sleep 1
+done
+echo "a plain GTK app shows after $second seconds"
+kill $plain || true
 resik & window=$!
 found=
 for second in $(seq 60); do
