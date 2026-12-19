@@ -1,0 +1,35 @@
+name: Admin actions
+
+# Tries the actions that need admin rights, and real virus scans, with the published packages.
+# They change the system, so they only run on a throwaway machine. Started by hand.
+on:
+  workflow_dispatch:
+  push:
+    branches: [admin-tests]
+
+permissions:
+  contents: read
+
+jobs:
+  try:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux, runner: ubuntu-22.04, package: "*_amd64.deb" }
+          - { name: windows, runner: windows-latest, package: "*-setup.exe" }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Newest published package
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download --pattern "${{ matrix.package }}" --dir packages && ls -l packages
+      - if: matrix.name == 'linux'
+        run: bash .github/scripts/admin-linux.sh
+      - if: matrix.name == 'windows'
+        shell: pwsh
+        run: .github/scripts/admin-windows.ps1
