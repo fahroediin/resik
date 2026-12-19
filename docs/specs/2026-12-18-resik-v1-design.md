@@ -374,6 +374,10 @@ macOS (CI saja):
 - Penjaga 7.3 lebih ketat dari teksnya: folder berisi file pengguna (Documents, Desktop, Downloads, Pictures, Videos/Movies, Music, OneDrive, iCloud, Dropbox, dan lokasi aslinya dari Known Folders Windows atau `user-dirs.dirs` Linux) dilarang sampai ke dalamnya, bukan hanya folder itu dan induknya. Di macOS dan Linux, pohon sistem (`/System`, `/Library`, `/usr`, `/etc`, `/lib*`, `/boot`, dan seterusnya) juga dilarang sampai ke dalamnya, karena tidak ada target di sana. Folder sistem Windows tetap hanya dilarang sebagai folder itu dan induknya, karena `C:\Windows\Temp` adalah target.
 - Cache Chromium (Chrome, Edge, Brave) diambil per profil: `User Data\*\Cache`, `Code Cache`, `GPUCache`. Trash Linux dibersihkan lewat `files` dan `info`, bukan folder Trash-nya.
 - `resik --job measure` mencetak ukuran setiap target di mesin itu tanpa menghapus apa pun, untuk pemeriksaan manual dan laporan bug.
+- Analisis disk memakai crate `rayon` untuk jalan paralel, dengan thread dua kali jumlah core (4 sampai 16). Ukuran yang dihitung adalah ruang yang benar-benar terpakai: blok terpakai di macOS dan Linux, ukuran file di Windows, dengan ukuran asli ditanyakan hanya untuk file sparse, terkompresi, atau placeholder cloud.
+- Symlink dan junction tidak diikuti, tetapi folder OneDrive tetap dimasuki. Hard link dihitung sekali di macOS dan Linux. Di Windows hard link (terutama WinSxS) terhitung per nama, karena memeriksanya berarti membuka setiap file.
+- Di Linux, subvolume btrfs dari disk yang sama ikut dihitung satu kali; mount lain dilewati, termasuk disk yang sama yang dipasang lagi di tempat lain.
+- `resik --job analyze` menganalisis disk sistem, mencetak hasilnya, dan menyimpan `last-scan.json`.
 
 ## 12. Yang diserahkan ke pembangun
 

@@ -99,6 +99,10 @@ impl AppPaths {
         self.under(&self.data_dir, "logs")
     }
 
+    pub fn last_scan_file(&self) -> PathBuf {
+        self.under(&self.data_dir, "last-scan.json")
+    }
+
     pub fn ipc_dir(&self) -> PathBuf {
         self.under(&self.data_dir, "ipc")
     }

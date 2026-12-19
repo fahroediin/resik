@@ -13,6 +13,8 @@ mod paths;
 #[allow(dead_code)]
 mod platform;
 #[allow(dead_code)]
+mod scan;
+#[allow(dead_code)]
 mod settings;
 
 use cli::Mode;

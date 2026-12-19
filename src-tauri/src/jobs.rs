@@ -8,7 +8,10 @@ use crate::cli::{ElevatedAction, Job};
 use crate::elevation::{self, Outcome};
 use crate::paths::AppPaths;
 use crate::platform;
+use crate::scan::{self, Progress, ScanError, Summary};
 use serde_json::json;
+use std::path::Path;
+use std::time::Instant;
 
 const LOG_KEEP_DAYS: u64 = 30;
 
@@ -63,6 +66,44 @@ fn print_measure() -> i32 {
     0
 }
 
+fn analyze(paths: &AppPaths) -> (i32, serde_json::Value) {
+    const GB: f64 = 1_073_741_824.0;
+    let gb = |bytes: u64| bytes as f64 / GB;
+    let root = scan::default_root(Os::current(), &|k| std::env::var(k).ok());
+    let root = Path::new(&root);
+    let started = Instant::now();
+    let result = match scan::scan(root, &scan::Options::default(), &Progress::default()) {
+        Ok(result) => result,
+        Err(ScanError::Cancelled) => return (3, json!({"status": "cancelled"})),
+        Err(ScanError::Root(e)) => return (1, json!({"status": "failed", "detail": e.to_string()})),
+    };
+    let seconds = started.elapsed().as_secs_f64();
+    let space = platform::disk_space(root).ok();
+    let summary = Summary::new(&result, space, chrono::Local::now().to_rfc3339());
+
+    println!("{}: {:.1} GB in {} files, {} folders", summary.root, gb(summary.counted), summary.files, summary.folders);
+    println!("{seconds:.1} s, {} folders not readable", summary.unreadable);
+    if let (Some(disk), Some(uncounted)) = (summary.disk, summary.uncounted) {
+        println!("disk used {:.1} GB, not counted {:.1} GB", gb(disk.total - disk.free), gb(uncounted));
+    }
+    println!("\nlargest folders");
+    for f in &summary.top_folders {
+        println!("{:>8.1} GB  {}", gb(f.bytes), f.name);
+    }
+    println!("\nfiles over 1 GB");
+    for f in &summary.big_files {
+        println!("{:>8.1} GB  {} ({:?})", gb(f.bytes), f.path, f.kind);
+    }
+    println!("\nnode_modules: {:.1} GB in {} projects", gb(summary.node_modules_bytes), result.node_modules.len());
+    for p in result.node_modules.iter().take(5) {
+        println!("{:>8.1} GB  {}", gb(p.bytes), p.path);
+    }
+    if let Err(e) = summary.save(&paths.last_scan_file()) {
+        return (1, json!({"status": "failed", "detail": e.to_string()}));
+    }
+    (0, json!({"status": "ok", "bytes": summary.counted, "seconds": seconds.round()}))
+}
+
 pub fn run(job: Job) -> i32 {
     if let Some(code) = probe(job) {
         return code;
@@ -77,6 +118,7 @@ pub fn run(job: Job) -> i32 {
     let (code, data) = match job {
         Job::Noop => (0, json!({})),
         Job::Capabilities | Job::Measure => (0, json!({})), // handled by probe()
+        Job::Analyze => analyze(&paths),
         Job::ElevationCheck => {
             let outcome =
                 elevation::run_as_admin(&paths.data_dir, ElevatedAction::Noop, &json!({"ping": "resik"}));

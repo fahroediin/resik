@@ -19,6 +19,8 @@ pub enum Job {
     Capabilities,
     /// Print what each cleaner target would free on this machine. Read-only.
     Measure,
+    /// Analyse the system disk, print the result and keep a summary.
+    Analyze,
 }
 
 impl Job {
@@ -28,6 +30,7 @@ impl Job {
             "elevation-check" => Some(Self::ElevationCheck),
             "capabilities" => Some(Self::Capabilities),
             "measure" => Some(Self::Measure),
+            "analyze" => Some(Self::Analyze),
             _ => None,
         }
     }
@@ -38,6 +41,7 @@ impl Job {
             Self::ElevationCheck => "elevation-check",
             Self::Capabilities => "capabilities",
             Self::Measure => "measure",
+            Self::Analyze => "analyze",
         }
     }
 }
@@ -181,6 +185,7 @@ mod tests {
         assert_eq!(p(&["--job", "elevation-check"]), Ok(Mode::Job(Job::ElevationCheck)));
         assert_eq!(p(&["--job", "capabilities"]), Ok(Mode::Job(Job::Capabilities)));
         assert_eq!(p(&["--job", "measure"]), Ok(Mode::Job(Job::Measure)));
+        assert_eq!(p(&["--job", "analyze"]), Ok(Mode::Job(Job::Analyze)));
     }
 
     #[test]

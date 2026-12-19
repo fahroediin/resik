@@ -1,7 +1,7 @@
 //! Platform layer (design 7.1). Everything that differs per OS lives behind
 //! this module; the rest of the app asks `capabilities()` instead of guessing.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -76,6 +76,47 @@ pub fn is_link_like(meta: &std::fs::Metadata) -> bool {
 /// the OS lets users move them. The cleaner's guard never touches these.
 pub fn user_folders() -> Vec<String> {
     imp::user_folders()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiskSpace {
+    pub total: u64,
+    pub free: u64,
+}
+
+/// Size of the disk that holds `path`.
+#[cfg(windows)]
+pub fn disk_space(path: &Path) -> io::Result<DiskSpace> {
+    imp::disk_space(path)
+}
+
+#[cfg(unix)]
+#[allow(clippy::unnecessary_cast)] // the field types differ between macOS and Linux
+pub fn disk_space(path: &Path) -> io::Result<DiskSpace> {
+    use std::os::unix::ffi::OsStrExt;
+    let path = std::ffi::CString::new(path.as_os_str().as_bytes())?;
+    // SAFETY: statvfs is a plain C struct; path is NUL-terminated and outlives the call.
+    let info = unsafe {
+        let mut info: libc::statvfs = std::mem::zeroed();
+        if libc::statvfs(path.as_ptr(), &mut info) != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        info
+    };
+    let block = info.f_frsize as u64;
+    Ok(DiskSpace { total: info.f_blocks as u64 * block, free: info.f_bfree as u64 * block })
+}
+
+/// Space a file really occupies, which for sparse or compressed files is
+/// less than its length.
+#[cfg(windows)]
+pub fn size_on_disk(path: &Path, meta: &std::fs::Metadata) -> u64 {
+    imp::size_on_disk(path, meta)
+}
+
+#[cfg(unix)]
+pub fn size_on_disk(_path: &Path, meta: &std::fs::Metadata) -> u64 {
+    std::os::unix::fs::MetadataExt::blocks(meta) * 512
 }
 
 /// The file to run with admin rights (the AppImage itself on Linux).

@@ -1,4 +1,4 @@
-use super::{Capabilities, Launch, VirusEngine, quote_windows_arg};
+use super::{Capabilities, DiskSpace, Launch, VirusEngine, quote_windows_arg};
 use std::ffi::OsStr;
 use std::io;
 use std::os::windows::ffi::OsStrExt;
@@ -60,6 +60,40 @@ pub fn elevation_exe() -> io::Result<PathBuf> {
 
 fn wide(text: &OsStr) -> Vec<u16> {
     text.encode_wide().chain(std::iter::once(0)).collect()
+}
+
+pub fn disk_space(path: &Path) -> io::Result<DiskSpace> {
+    use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+    let path = wide(path.as_os_str());
+    let (mut total, mut free) = (0u64, 0u64);
+    // SAFETY: path is NUL-terminated; the out pointers are valid u64s.
+    let ok = unsafe { GetDiskFreeSpaceExW(path.as_ptr(), std::ptr::null_mut(), &mut total, &mut free) };
+    if ok == 0 { Err(io::Error::last_os_error()) } else { Ok(DiskSpace { total, free }) }
+}
+
+/// The folder listing already holds the length, so only files whose length
+/// can mislead (sparse, compressed, cloud-only) cost an extra call.
+pub fn size_on_disk(path: &Path, meta: &std::fs::Metadata) -> u64 {
+    use std::os::windows::fs::MetadataExt;
+    use windows_sys::Win32::Foundation::SetLastError;
+    use windows_sys::Win32::Storage::FileSystem::{GetCompressedFileSizeW, INVALID_FILE_SIZE};
+    // SPARSE_FILE | REPARSE_POINT | COMPRESSED | OFFLINE | RECALL_ON_DATA_ACCESS
+    const MISLEADING: u32 = 0x200 | 0x400 | 0x800 | 0x1000 | 0x40_0000;
+    if meta.file_attributes() & MISLEADING == 0 {
+        return meta.len();
+    }
+    let path = wide(path.as_os_str());
+    let mut high = 0u32;
+    // SAFETY: path is NUL-terminated and high is a valid u32. The last error is
+    // cleared first because INVALID_FILE_SIZE is also a legal low half.
+    unsafe {
+        SetLastError(0);
+        let low = GetCompressedFileSizeW(path.as_ptr(), &mut high);
+        if low == INVALID_FILE_SIZE && GetLastError() != 0 {
+            return meta.len();
+        }
+        (u64::from(high) << 32) | u64::from(low)
+    }
 }
 
 /// UAC prompt via ShellExecuteEx "runas"; waits for the elevated process.
