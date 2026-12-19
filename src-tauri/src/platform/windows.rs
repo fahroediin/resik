@@ -1,5 +1,6 @@
 use super::{Capabilities, DiskSpace, Launch, VirusEngine, quote_windows_arg};
 use crate::cleaner::fsops::Measure;
+use crate::optimize::{Hibernation, HibernationState};
 use crate::processes::{End, Raw};
 use std::ffi::OsStr;
 use std::io;
@@ -52,6 +53,25 @@ pub fn system_folder(key: &str) -> Option<String> {
         "ProgramFiles(x86)" => &FOLDERID_ProgramFilesX86,
         _ => return None,
     })
+}
+
+/// Asked through the power API, since powercfg answers in the display language.
+pub fn hibernation() -> Option<Hibernation> {
+    use windows_sys::Win32::System::Power::{GetPwrCapabilities, SYSTEM_POWER_CAPABILITIES};
+    const REDUCED: u8 = 1;
+    let mut power = SYSTEM_POWER_CAPABILITIES::default();
+    // SAFETY: power is a valid, writable struct of the expected type.
+    if unsafe { GetPwrCapabilities(&mut power) } == 0 || power.SystemS4 == 0 {
+        return None;
+    }
+    let state = match (power.HiberFilePresent, power.HiberFileType) {
+        (0, _) => HibernationState::Off,
+        (_, REDUCED) => HibernationState::Reduced,
+        _ => HibernationState::Full,
+    };
+    let root = format!("{}\\", system_folder("SystemRoot")?.get(..2)?);
+    let bytes = std::fs::metadata(Path::new(&root).join("hiberfil.sys")).map_or(0, |m| m.len());
+    Some(Hibernation { state, bytes })
 }
 
 /// Deletes through an open handle after asking Windows where that handle really

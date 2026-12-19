@@ -11,6 +11,8 @@ mod health;
 mod jobs;
 mod monitor;
 #[allow(dead_code)]
+mod optimize;
+#[allow(dead_code)]
 mod paths;
 #[allow(dead_code)]
 mod platform;

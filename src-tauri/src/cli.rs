@@ -57,6 +57,8 @@ pub enum ElevatedAction {
     UpdateDefinitions,
     /// Windows: Defender restarts the computer and scans before Windows starts.
     OfflineScan,
+    /// One fixed action of the optimize page.
+    Optimize,
 }
 
 impl ElevatedAction {
@@ -69,6 +71,7 @@ impl ElevatedAction {
             "clean" => Some(Self::Clean),
             "update-definitions" => Some(Self::UpdateDefinitions),
             "offline-scan" => Some(Self::OfflineScan),
+            "optimize" => Some(Self::Optimize),
             _ => None,
         }
     }
@@ -82,6 +85,7 @@ impl ElevatedAction {
             Self::Clean => "clean",
             Self::UpdateDefinitions => "update-definitions",
             Self::OfflineScan => "offline-scan",
+            Self::Optimize => "optimize",
         }
     }
 }

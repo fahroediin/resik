@@ -2,6 +2,7 @@
 //! this module; the rest of the app asks `capabilities()` instead of guessing.
 
 use crate::cleaner::fsops::Measure;
+use crate::optimize::Hibernation;
 use crate::processes::{End, Raw};
 use serde::{Deserialize, Serialize};
 use std::io;
@@ -118,6 +119,14 @@ impl Deleter {
     pub fn remove_dir(&self, path: &Path) -> io::Result<()> {
         std::fs::remove_dir(path)
     }
+}
+
+/// None where the computer cannot hibernate, or the OS gives no say over it.
+pub fn hibernation() -> Option<Hibernation> {
+    #[cfg(windows)]
+    return imp::hibernation();
+    #[cfg(not(windows))]
+    None
 }
 
 /// What the Windows Recycle Bin holds; elsewhere the trash is a normal folder.

@@ -10,6 +10,7 @@
 use crate::analysis::{self, while_ticking};
 use crate::cleaner::run::Cleaner;
 use crate::cli::{ElevatedAction, ElevatedArgs, RequestId};
+use crate::optimize;
 use crate::paths::{APP_ID, Os};
 use crate::platform::{self, Launch, is_link_like};
 use crate::processes::{self, Target};
@@ -265,6 +266,11 @@ fn run_action(action: ElevatedAction, payload: Value, progress: &Progress) -> Re
         ElevatedAction::UpdateDefinitions if Os::current() == Os::Linux => respond(virus::update()),
         ElevatedAction::UpdateDefinitions => respond::<()>(Err("needs no admin rights here".into())),
         ElevatedAction::OfflineScan => respond(virus::defender::offline_scan()),
+        ElevatedAction::Optimize => respond(
+            serde_json::from_value(payload)
+                .map_err(|e| e.to_string())
+                .and_then(|action| optimize::run(action, progress)),
+        ),
         ElevatedAction::StartupSet => respond(
             serde_json::from_value::<StartupSwitch>(payload)
                 .map_err(|e| e.to_string())
@@ -286,7 +292,7 @@ pub fn handle_request(data: &Path, action: ElevatedAction, id: &RequestId) -> Re
     let request: RequestFile = serde_json::from_slice(&text)?;
     let response = if request.action == action.name() {
         let progress = Progress::default();
-        if matches!(action, ElevatedAction::Analyze | ElevatedAction::Clean) {
+        if matches!(action, ElevatedAction::Analyze | ElevatedAction::Clean | ElevatedAction::Optimize) {
             let path = progress_path(data, id);
             let mut file = OpenOptions::new().write(true).create_new(true).open(&path)?;
             give_to_data_owner(data, &path);
@@ -563,6 +569,8 @@ mod tests {
         assert!(refused(ElevatedAction::Analyze, json!({"mount": "../../etc"})));
         assert!(refused(ElevatedAction::Clean, json!(["C:\\Users"])));
         assert!(refused(ElevatedAction::Clean, json!(["npm"])), "not an admin target");
+        assert!(refused(ElevatedAction::Optimize, json!("format")));
+        assert!(refused(ElevatedAction::Optimize, json!(["trim", "D:"])));
 
         // This test's own process is locked, whatever the request says.
         let me = processes::Watch::new().sample().into_iter().find(|p| p.pid == std::process::id()).unwrap();

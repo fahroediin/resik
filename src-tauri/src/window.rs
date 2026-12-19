@@ -7,6 +7,7 @@ use crate::cli::ElevatedAction;
 use crate::elevation::{self, Outcome, StartupSwitch};
 use crate::health::{self, Details};
 use crate::monitor::Monitor;
+use crate::optimize;
 use crate::paths::{AppPaths, Os};
 use crate::platform::{self, Capabilities};
 use crate::processes::{self, Report, Target, Watch};
@@ -293,6 +294,7 @@ struct Tasks {
     analysis: Task,
     cleaning: Task,
     virus: Task,
+    optimize: Task,
 }
 
 impl Task {
@@ -440,6 +442,64 @@ fn clamav_info() -> virus::clamav::Info {
     virus::clamav::info(Os::current())
 }
 
+#[tauri::command(async)]
+fn optimize_status() -> optimize::Report {
+    optimize::status()
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Optimized {
+    #[serde(flatten)]
+    done: optimize::Done,
+    /// Free space on the system disk around the action.
+    free_before: Option<u64>,
+    free_after: Option<u64>,
+}
+
+/// Runs to its end: there is no stop, and closing the window does not break it off.
+#[tauri::command(async)]
+fn optimize(action: optimize::Action, app: AppHandle) -> Answer<Optimized> {
+    let tasks = app.state::<Tasks>();
+    let Some(progress) = tasks.optimize.start() else {
+        return Answer::Failed { detail: "another action is still running".into() };
+    };
+    let root = format!("{}{}", optimize::system_drive(), if cfg!(windows) { "\\" } else { "" });
+    let free = || platform::disk_space(std::path::Path::new(&root)).ok().map(|s| s.free);
+    let free_before = free();
+    let started = Instant::now();
+    let tell = || {
+        let seconds = started.elapsed().as_secs();
+        let _ = app.emit("optimize", json!({ "percent": progress.snapshot().0, "seconds": seconds }));
+    };
+    let answer = while_ticking(Duration::from_millis(500), tell, || {
+        if !platform::is_admin() {
+            return as_admin_with::<optimize::Done>(ElevatedAction::Optimize, json!(action), &progress);
+        }
+        match optimize::run(action, &progress) {
+            Ok(result) => Answer::Done { result },
+            Err(detail) => Answer::Failed { detail },
+        }
+    });
+    tasks.optimize.finish();
+    let answer = match answer {
+        Answer::Done { result } => Answer::Done { result: Optimized { done: result, free_before, free_after: free() } },
+        Answer::Failed { detail } => Answer::Failed { detail },
+        Answer::Cancelled => Answer::Cancelled,
+        Answer::Denied => Answer::Denied,
+    };
+    log("optimize", json!({ "action": action, "answer": answer }));
+    answer
+}
+
+/// Windows asks for admin rights by itself here.
+#[tauri::command]
+fn open_system_protection() -> Result<(), String> {
+    let windows = platform::env("SystemRoot").filter(|_| cfg!(windows)).ok_or("Windows only")?;
+    let tool = std::path::Path::new(&windows).join(r"System32\SystemPropertiesProtection.exe");
+    tauri_plugin_opener::open_path(tool, None::<&str>).map_err(|e| e.to_string())
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -469,7 +529,10 @@ pub fn run() {
             update_definitions,
             offline_scan,
             open_windows_security,
-            clamav_info
+            clamav_info,
+            optimize_status,
+            optimize,
+            open_system_protection
         ])
         .manage(WatchProcesses::default())
         .manage(Tasks::default())
