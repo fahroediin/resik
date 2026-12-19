@@ -4,11 +4,13 @@ name: Admin actions
 # They change the system, so they only run on a throwaway machine. Started by hand.
 on:
   workflow_dispatch:
-  push:
-    branches: [admin-tests]
+    inputs:
+      run:
+        description: Take the packages of this run of the Release workflow instead
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   try:
@@ -23,11 +25,18 @@ jobs:
           - { name: windows, runner: windows-latest, package: "*-setup.exe" }
     steps:
       - uses: actions/checkout@v4
-      - name: Newest published package
+      - name: The package
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download --pattern "${{ matrix.package }}" --dir packages && ls -l packages
+          RUN: ${{ inputs.run }}
+        run: |
+          if [ -n "$RUN" ]; then
+            gh run download "$RUN" --name packages-${{ matrix.name }} --dir packages
+          else
+            gh release download --pattern "${{ matrix.package }}" --dir packages
+          fi
+          ls -l packages
       - if: matrix.name == 'linux'
         run: bash .github/scripts/admin-linux.sh
       - if: matrix.name == 'windows'

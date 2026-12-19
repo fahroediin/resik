@@ -25,7 +25,9 @@ function Invoke-Action([string]$Action, [string]$Payload) {
 }
 
 Test-That 'TRIM' ((Invoke-Action optimize '"trim"').status -eq 'ok')
-Test-That 'restore points' ((Invoke-Action optimize '"restore-points"').status -eq 'ok')
+# Windows Server has no System Restore, and that must not look like "no restore points".
+$server = (Get-CimInstance Win32_OperatingSystem).ProductType -ne 1
+Test-That "restore points (server: $server)" ((Invoke-Action optimize '"restore-points"').status -eq $(if ($server) { 'error' } else { 'ok' }))
 
 'old' | Set-Content "$env:windir\Temp\resik-old.tmp"; (Get-Item "$env:windir\Temp\resik-old.tmp").LastWriteTime = (Get-Date).AddDays(-30)
 'new' | Set-Content "$env:windir\Temp\resik-new.tmp"
@@ -70,20 +72,21 @@ $dism = Invoke-Action optimize '"component-cleanup"'
 Test-That "old Windows components" ($dism.status -eq 'ok')
 $dism.result | Out-String
 
-# Defender is held back on these machines; let it look at one folder.
-$odd = "$env:USERPROFILE\Downloads\resik-eicar"
-New-Item -ItemType Directory -Force $odd | Out-Null
+# Defender is told to skip the disks of these machines; let it look again.
 $prefs = Get-MpPreference
 "exclusions: $($prefs.ExclusionPath -join ', '); real-time off: $($prefs.DisableRealtimeMonitoring)"
 if ($prefs.ExclusionPath) { Remove-MpPreference -ExclusionPath $prefs.ExclusionPath }
-Set-MpPreference -DisableRealtimeMonitoring $false
-Get-MpComputerStatus | Format-List AMRunningMode, AntivirusEnabled, RealTimeProtectionEnabled, AntivirusSignatureAge
-# Put together here, so that this script is not a find itself.
-try { [IO.File]::WriteAllText("$odd\eicar.com", 'X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-' + 'ANTIVIRUS-TEST-FILE!$H+H*') } catch { "write: $_" }
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'
-$app = Start-Process $exe -PassThru
-node .github/scripts/admin-window.mjs $odd
-Test-That 'the window shows the EICAR find' ($LASTEXITCODE -eq 0)
-Stop-Process -Id $app.Id
+# A quick scan covers what starts with Windows. The harmless EICAR test file is put together
+# here, so that this script is not a find itself.
+$eicar = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\eicar.com"
+New-Item -ItemType Directory -Force (Split-Path $eicar), "$env:APPDATA\Resik" | Out-Null
+[IO.File]::WriteAllText($eicar, 'X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-' + 'ANTIVIRUS-TEST-FILE!$H+H*')
+Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' Eicar $eicar
+'{"schedule":{"scan":{"every":"weekly","day":7,"hour":12}}}' | Set-Content "$env:APPDATA\Resik\settings.json" -Encoding ascii
+$scan = Start-Process $exe '--job', 'scan' -Wait -PassThru
+$line = Get-Content "$data\logs\*.jsonl" | Where-Object { $_ -match '"virus-scan"' } | Select-Object -Last 1
+$line
+$threats = @(($line | ConvertFrom-Json).data.report.threats)
+Test-That "the scan reports EICAR (exit $($scan.ExitCode))" ($scan.ExitCode -eq 0 -and @($threats | Where-Object name -match 'EICAR').Count -ge 1)
 Get-MpThreatDetection | Format-List ThreatID, InitialDetectionTime, ActionSuccess, Resources
 if ($script:failed) { throw "$($script:failed) checks failed" }

@@ -37,7 +37,7 @@ check "TRIM" '[ "$(status)" = ok ]'
 check "the answer belongs to the user" '[ "$owner" = "$USER" ]'
 
 sudo apt-get install -y -qq --download-only --reinstall hello > /dev/null 2>&1 || sudo apt-get install -y -qq --download-only hello > /dev/null
-ls /var/cache/apt/archives/*.deb
+ls /var/cache/apt/archives/*.deb | wc -l
 ask clean '["apt","journal"]'
 check "clean apt and journal" '[ "$(jq -r "[.result[].status] | unique | join(\",\")" <<< "$answer")" = cleaned ]'
 check "apt packages are gone" '! ls /var/cache/apt/archives/*.deb 2> /dev/null'
@@ -53,9 +53,10 @@ check "a process of root is ended" '[ "$(jq -r .result.ended <<< "$answer")" = 1
 ask analyze '{"mount":"/"}'
 check "full analysis as admin" '[ "$(status)" = ok ] && [ "$(jq -r .result.summary.counted <<< "$answer")" -gt 1000000000 ]'
 
-systemctl is-active clamav-freshclam || true
+sudo systemctl start clamav-freshclam
 ask update-definitions null
 check "update the ClamAV definitions" '[ "$(status)" = ok ]'
+check "the update service runs again" 'systemctl is-active clamav-freshclam'
 sudo ls -l /var/lib/clamav
 
 # The harmless EICAR test file, put together here so that this script is not a find itself.
