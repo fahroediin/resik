@@ -164,8 +164,16 @@ impl Guard {
             }
         }
 
+        // A folder can have a second spelling (a link, or an 8.3 short name such as
+        // RUNNER~1), so its real location is protected as well.
+        let real = |text: &String| {
+            let found = (os == Os::current()).then(|| std::fs::canonicalize(text).ok())??;
+            Some(plain(&found.to_string_lossy()))
+        };
         let entries = |list: Vec<String>| {
+            let real: Vec<String> = list.iter().filter_map(real).collect();
             list.into_iter()
+                .chain(real)
                 .filter_map(|text| parts(os, &text).ok().map(|parts| Entry { parts, text }))
                 .collect::<Vec<_>>()
         };

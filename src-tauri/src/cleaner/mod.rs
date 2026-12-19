@@ -139,6 +139,25 @@ mod tests {
         assert!(dir.path().join("Documents/cache/thesis.docx").exists());
     }
 
+    // The home folder itself has a second spelling: a link, or an 8.3 short name on Windows.
+    #[test]
+    fn user_files_stay_protected_when_the_home_folder_is_a_link() {
+        let dir = tempfile::tempdir().unwrap();
+        let (real, alias) = (dir.path().join("real"), dir.path().join("alias"));
+        fs::create_dir_all(real.join("Documents/cache")).unwrap();
+        fs::write(real.join("Documents/cache/thesis.docx"), [2u8; 64]).unwrap();
+        fsops::tests::make_dir_link(&real, &alias);
+        fsops::tests::make_dir_link(&real.join("Documents"), &real.join("app"));
+        let home = alias.to_string_lossy().into_owned();
+        let env = |k: &str| matches!(k, "USERPROFILE" | "HOME").then(|| home.clone());
+        let guard = guard::Guard::build(Os::current(), &env, vec![]).unwrap();
+        const LINKED: &[Location] = &[Location { base: Base::Home, rel: &["app", "cache"] }];
+        let t = Target::test_target("linked", Group::App, LINKED, sample().action);
+        let c = clean_target(&guard, Os::current(), &t, &env, &Progress::default());
+        assert_eq!((c.report.deleted_files, c.refused.len()), (0, 1));
+        assert!(real.join("Documents/cache/thesis.docx").exists());
+    }
+
     const LOCS: &[Location] = &[
         Location { base: Base::Home, rel: &["app-cache"] },
         Location { base: Base::Home, rel: &["Documents"] },

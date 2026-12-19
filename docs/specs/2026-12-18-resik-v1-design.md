@@ -217,7 +217,7 @@ Navigasi kiri, enam halaman. Urutan menu = urutan prioritas pengguna. Tabel di 6
 - Symlink, junction, dan mount point tidak pernah diikuti dan tidak dihapus.
 - Folder target sendiri tidak dihapus, hanya isinya; subfolder dihapus hanya bila sudah kosong.
 - File yang terkunci atau tanpa izin dilewati dan dihitung.
-- Path juga diperiksa di lokasi sebenarnya (setelah semua tautan di tengah jalan diurai), bukan hanya dari tulisannya.
+- Path juga diperiksa di lokasi sebenarnya (setelah semua tautan di tengah jalan diurai), bukan hanya dari tulisannya. Folder terlarang juga dicatat dengan lokasi sebenarnya, karena satu folder bisa punya dua ejaan (tautan, atau nama pendek 8.3 di Windows).
 - Windows: file dihapus lewat handle yang lokasi aslinya sudah dipastikan ada di dalam folder target, karena `C:\Windows\Temp` bisa ditulisi semua pengguna dan foldernya bisa ditukar dengan junction di antara pemeriksaan dan penghapusan. macOS dan Linux: target admin hanya berupa perintah resmi.
 - Proses admin hanya menerima id target yang memang butuh admin. Folder sistem ditanyakan ke Windows, dan perintah admin hanya diambil dari folder sistem, bukan dari variabel lingkungan atau PATH.
 - Aplikasi yang harus ditutup diperiksa lagi tepat sebelum targetnya dibersihkan.
