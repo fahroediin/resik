@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- A sapu lidi, the palm-rib broom. -->
+  <rect x="56" y="56" width="912" height="912" rx="200" fill="#0f5f58"/>
+  <g transform="translate(22 -24) rotate(38 512 512)">
+    <rect x="466" y="120" width="92" height="400" rx="46" fill="#f4efe4"/>
+    <path d="M418 520 L606 520 L716 892 Q512 948 308 892 Z" fill="#f4efe4"/>
+    <path d="M470 610 L420 930 M554 610 L604 930" stroke="#0f5f58" stroke-width="36" stroke-linecap="round" fill="none"/>
+    <rect x="396" y="478" width="232" height="84" rx="26" fill="#42c3ae"/>
+  </g>
+</svg>
