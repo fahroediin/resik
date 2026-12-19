@@ -70,13 +70,22 @@ pub fn read(dir: &Path, kind: &str) -> Vec<serde_json::Value> {
 
 /// Delete Resik log files dated before `today - keep_days`. Returns how many were removed.
 pub fn rotate(dir: &Path, today: NaiveDate, keep_days: u64) -> io::Result<usize> {
+    let Some(cutoff) = today.checked_sub_days(Days::new(keep_days)) else {
+        return Ok(0);
+    };
+    remove_where(dir, |date| date < cutoff)
+}
+
+/// Delete every Resik log file.
+pub fn remove_all(dir: &Path) -> io::Result<usize> {
+    remove_where(dir, |_| true)
+}
+
+fn remove_where(dir: &Path, unwanted: impl Fn(NaiveDate) -> bool) -> io::Result<usize> {
     let entries = match fs::read_dir(dir) {
         Ok(entries) => entries,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(0),
         Err(e) => return Err(e),
-    };
-    let Some(cutoff) = today.checked_sub_days(Days::new(keep_days)) else {
-        return Ok(0);
     };
     let mut removed = 0;
     for entry in entries.flatten() {
@@ -84,7 +93,7 @@ pub fn rotate(dir: &Path, today: NaiveDate, keep_days: u64) -> io::Result<usize>
         let Some(date) = name.to_str().and_then(date_from_name) else {
             continue;
         };
-        if date >= cutoff {
+        if !unwanted(date) {
             continue;
         }
         let path = entry.path();

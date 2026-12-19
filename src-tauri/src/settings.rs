@@ -1,6 +1,7 @@
 //! User settings. Written atomically; a corrupt file is kept as `.bak`
 //! and defaults are used, so a bad file never stops the app from opening.
 
+use crate::schedule::Schedule;
 use crate::storage;
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -31,6 +32,7 @@ pub struct Settings {
     pub theme: Theme,
     /// Ids ticked on the cleaner page; None = the default choice.
     pub clean_targets: Option<Vec<String>>,
+    pub schedule: Schedule,
 }
 
 pub fn load(path: &Path) -> Settings {
@@ -68,7 +70,7 @@ mod tests {
     fn save_then_load_round_trips() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("nested").join("settings.json");
-        let s = Settings { language: Some(Lang::En), theme: Theme::Dark, clean_targets: Some(vec!["npm".into()]) };
+        let s = Settings { language: Some(Lang::En), theme: Theme::Dark, clean_targets: Some(vec!["npm".into()]), ..Settings::default() };
         save(&file, &s).unwrap();
         assert_eq!(load(&file), s);
         let leftovers: Vec<_> = fs::read_dir(file.parent().unwrap()).unwrap().collect();

@@ -153,6 +153,19 @@ impl Cleaner {
         self.targets.iter().find(|t| t.id == id).ok_or_else(|| format!("unknown target: {id}"))
     }
 
+    /// What a scheduled clean-up covers: the user's choice, or the default one the page
+    /// starts with, but never the trash and never anything that needs admin rights.
+    pub fn scheduled(&self, chosen: Option<&[String]>) -> Vec<String> {
+        let wanted = |t: &Target| match chosen {
+            Some(ids) => ids.iter().any(|id| id == t.id),
+            None => t.select_all && t.group != Group::Developer,
+        };
+        let allowed = |t: &&Target| !t.admin && t.group != Group::Trash && wanted(t);
+        let ids: Vec<_> = self.targets.iter().filter(allowed).map(|t| t.id).collect();
+        let here = self.list();
+        here.iter().filter(|i| i.state != State::Empty && ids.contains(&i.id)).map(|i| i.id.into()).collect()
+    }
+
     /// Clean one by one. Ids are checked before anything is touched.
     pub fn run(&self, ids: &[String], progress: &Progress) -> Result<Vec<Outcome>, String> {
         let chosen = ids.iter().map(|id| self.find(id)).collect::<Result<Vec<_>, _>>()?;
@@ -292,6 +305,23 @@ mod tests {
         let env = move |k: &str| matches!(k, "HOME" | "USERPROFILE").then(|| home.clone());
         let guard = Guard::build(Os::current(), &env, vec![]).unwrap();
         (dir, Cleaner { os: Os::current(), guard, env: Box::new(env), targets: TARGETS, running })
+    }
+
+    #[test]
+    fn schedules_leave_out_trash_admin_and_developer_targets() {
+        const PLANNED: &[Target] = &[
+            Target::test_target("app", Group::App, CACHE, NOW),
+            Target::test_target("tools", Group::Developer, BROWSER, NOW),
+            Target::test_target("trash", Group::Trash, BROWSER, NOW),
+            Target { admin: true, ..Target::test_target("machine", Group::System, CACHE, NOW) },
+            Target::test_target("empty", Group::App, EMPTY, NOW),
+        ];
+        let (_dir, mut cleaner) = sample(HashSet::new);
+        cleaner.targets = PLANNED;
+        assert_eq!(cleaner.scheduled(None), ids(&["app"]));
+        let all = ids(&["app", "tools", "trash", "machine", "empty", "from-an-old-version"]);
+        assert_eq!(cleaner.scheduled(Some(&all)), ids(&["app", "tools"]), "a chosen trash stays out too");
+        assert_eq!(cleaner.scheduled(Some(&[])), ids(&[]));
     }
 
     #[test]

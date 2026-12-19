@@ -1,6 +1,4 @@
-// Parts not yet called outside tests are wired up later: Trigger::Schedule by schedules (Tahap 11).
 mod analysis;
-#[allow(dead_code)]
 mod applog;
 #[allow(dead_code)]
 mod cleaner;
@@ -10,6 +8,7 @@ mod elevation;
 mod health;
 mod jobs;
 mod monitor;
+mod notify;
 #[allow(dead_code)]
 mod optimize;
 #[allow(dead_code)]
@@ -21,6 +20,7 @@ mod processes;
 mod scan;
 #[allow(dead_code)]
 mod settings;
+mod schedule;
 mod startup;
 mod storage;
 mod tools;

@@ -21,6 +21,10 @@ pub enum Job {
     Measure,
     /// Analyse the system disk, print the result and keep a summary.
     Analyze,
+    /// Started by the scheduler: the clean-up the user planned.
+    Clean,
+    /// Started by the scheduler: the virus scan the user planned.
+    Scan,
 }
 
 impl Job {
@@ -31,6 +35,8 @@ impl Job {
             "capabilities" => Some(Self::Capabilities),
             "measure" => Some(Self::Measure),
             "analyze" => Some(Self::Analyze),
+            "clean" => Some(Self::Clean),
+            "scan" => Some(Self::Scan),
             _ => None,
         }
     }
@@ -42,6 +48,8 @@ impl Job {
             Self::Capabilities => "capabilities",
             Self::Measure => "measure",
             Self::Analyze => "analyze",
+            Self::Clean => "clean",
+            Self::Scan => "scan",
         }
     }
 }

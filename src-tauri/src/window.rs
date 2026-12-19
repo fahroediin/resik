@@ -7,11 +7,13 @@ use crate::cli::ElevatedAction;
 use crate::elevation::{self, Outcome, StartupSwitch};
 use crate::health::{self, Details};
 use crate::monitor::Monitor;
+use crate::notify;
 use crate::optimize;
 use crate::paths::{AppPaths, Os};
 use crate::platform::{self, Capabilities};
 use crate::processes::{self, Report, Target, Watch};
 use crate::scan::{Progress, Summary};
+use crate::schedule::{self, Schedule};
 use crate::settings::{self, Settings};
 use crate::startup;
 use crate::storage;
@@ -313,6 +315,10 @@ impl Task {
     fn finish(&self) {
         *self.0.lock().unwrap() = None;
     }
+
+    fn is_running(&self) -> bool {
+        self.0.lock().unwrap().is_some()
+    }
 }
 
 #[tauri::command(async)]
@@ -492,6 +498,47 @@ fn optimize(action: optimize::Action, app: AppHandle) -> Answer<Optimized> {
     answer
 }
 
+#[tauri::command(async)]
+fn schedule_status() -> Result<schedule::Status, String> {
+    let paths = paths()?;
+    schedule::status(&paths, &settings::load(&paths.settings_file()).schedule)
+}
+
+/// The scheduler of the OS comes first: settings never promise a run that is not planned.
+#[tauri::command(async)]
+fn set_schedule(schedule: Schedule) -> Result<schedule::Status, String> {
+    let paths = paths()?;
+    let file = paths.settings_file();
+    let old = settings::load(&file);
+    schedule::apply(&paths, &old.schedule, &schedule)?;
+    let new = Settings { schedule, ..old };
+    settings::save(&file, &new).map_err(|e| e.to_string())?;
+    schedule::status(&paths, &new.schedule)
+}
+
+#[tauri::command]
+fn open_logs() -> Result<(), String> {
+    let folder = paths()?.logs_dir();
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    tauri_plugin_opener::open_path(folder, None::<&str>).map_err(|e| e.to_string())
+}
+
+/// Take out the schedules, then Resik's own files, and close: the next start is like the first.
+#[tauri::command(async)]
+fn remove_everything(app: AppHandle, window: WebviewWindow) -> Result<(), String> {
+    let tasks = app.state::<Tasks>();
+    if [&tasks.analysis, &tasks.cleaning, &tasks.virus, &tasks.optimize].iter().any(|t| t.is_running()) {
+        return Err("an action is still running".into());
+    }
+    let paths = paths()?;
+    schedule::TASKS.iter().try_for_each(|task| schedule::remove(&paths, *task))?;
+    schedule::wipe(&paths)?;
+    notify::forget();
+    let _ = window.clear_all_browsing_data();
+    app.exit(0);
+    Ok(())
+}
+
 /// Windows asks for admin rights by itself here.
 #[tauri::command]
 fn open_system_protection() -> Result<(), String> {
@@ -532,7 +579,11 @@ pub fn run() {
             clamav_info,
             optimize_status,
             optimize,
-            open_system_protection
+            open_system_protection,
+            schedule_status,
+            set_schedule,
+            open_logs,
+            remove_everything
         ])
         .manage(WatchProcesses::default())
         .manage(Tasks::default())

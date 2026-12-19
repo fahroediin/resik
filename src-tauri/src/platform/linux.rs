@@ -13,12 +13,17 @@ fn find_in_path(name: &str) -> Option<PathBuf> {
         .find(|p| p.is_file())
 }
 
+/// The systemd of this user is running and can be talked to.
+fn has_systemd_user() -> bool {
+    std::env::var_os("XDG_RUNTIME_DIR").is_some_and(|dir| Path::new(&dir).join("systemd/private").exists())
+}
+
 pub fn capabilities() -> Capabilities {
     Capabilities {
         os: "linux",
         elevation: find_in_path("pkexec").is_some(),
         virus_engine: VirusEngine::ClamAv,
-        scheduler: true,
+        scheduler: has_systemd_user(),
         startup_toggle: true,
     }
 }

@@ -2,14 +2,18 @@
 //! Exit codes: 0 ok, 1 failed, 3 cancelled by the user.
 
 use crate::applog::{self, Trigger};
-use crate::cleaner::run::Cleaner;
+use crate::cleaner::run::{self as clean, Cleaner};
 use crate::paths::Os;
 use crate::cli::{ElevatedAction, Job};
 use crate::elevation::{self, Outcome};
+use crate::notify::{self, Message};
 use crate::paths::AppPaths;
 use crate::platform;
 use crate::scan::{self, Progress, ScanError, Summary};
-use serde_json::json;
+use crate::schedule::{self, Task};
+use crate::settings::{self, Settings};
+use crate::virus;
+use serde_json::{Value, json};
 use std::path::Path;
 use std::time::Instant;
 
@@ -84,6 +88,53 @@ fn analyze(paths: &AppPaths) -> (i32, serde_json::Value) {
     (0, json!({"status": "ok", "bytes": summary.counted, "seconds": seconds.round()}))
 }
 
+/// The clean-up the user planned. Returns the log entry and what to tell.
+fn scheduled_clean(cleaner: Result<Cleaner, String>, settings: &Settings) -> (bool, Value, Message) {
+    let lang = settings.language.unwrap_or(settings.schedule.language);
+    let outcomes = cleaner.and_then(|c| {
+        let ids = c.scheduled(settings.clean_targets.as_deref());
+        c.run(&ids, &Progress::default())
+    });
+    match outcomes {
+        Ok(targets) => {
+            let ok = targets.is_empty() || targets.iter().any(|t| t.status != clean::Status::Failed);
+            let freed = targets.iter().filter_map(|t| t.freed).sum();
+            (ok, json!({ "targets": targets, "adminCancelled": false }), notify::cleaned(ok.then_some(freed), lang))
+        }
+        Err(e) => (false, json!({ "error": e }), notify::cleaned(None, lang)),
+    }
+}
+
+fn scheduled_scan(settings: &Settings) -> (bool, Value, Message) {
+    let request = if cfg!(windows) { virus::Request::Quick } else { virus::Request::Downloads };
+    let started = Instant::now();
+    let outcome = virus::scan(&request, &Progress::default());
+    let lang = settings.language.unwrap_or(settings.schedule.language);
+    let entry = virus::log_entry(&request, &outcome, false, started.elapsed().as_secs());
+    (outcome.is_ok(), entry, notify::scanned(&outcome, lang))
+}
+
+/// Work started by the OS. A task left behind by old settings does nothing and is taken out.
+fn scheduled(task: Task, paths: &AppPaths) -> i32 {
+    let settings = settings::load(&paths.settings_file());
+    if !settings.schedule.plan(task).is_on() {
+        let _ = schedule::remove(paths, task);
+        return 0;
+    }
+    let (ok, mut entry, message) = match task {
+        Task::Clean => scheduled_clean(Cleaner::for_this_computer(), &settings),
+        Task::Scan => scheduled_scan(&settings),
+    };
+    if settings.schedule.notify || message.urgent {
+        entry["notified"] = match notify::show(&message) {
+            Ok(()) => json!(true),
+            Err(e) => json!(e),
+        };
+    }
+    let _ = applog::append(&paths.logs_dir(), chrono::Local::now(), task.log_kind(), Trigger::Schedule, entry);
+    i32::from(!ok)
+}
+
 pub fn run(job: Job) -> i32 {
     if let Some(code) = probe(job) {
         return code;
@@ -96,6 +147,8 @@ pub fn run(job: Job) -> i32 {
     let _ = applog::rotate(&logs, now.date_naive(), LOG_KEEP_DAYS);
 
     let (code, data) = match job {
+        Job::Clean => return scheduled(Task::Clean, &paths),
+        Job::Scan => return scheduled(Task::Scan, &paths),
         Job::Noop => (0, json!({})),
         Job::Capabilities | Job::Measure => (0, json!({})), // handled by probe()
         Job::Analyze => analyze(&paths),

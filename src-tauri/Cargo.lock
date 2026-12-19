@@ -2658,6 +2658,7 @@ name = "resik"
 version = "1.0.0"
 dependencies = [
  "chrono",
+ "gio",
  "libc",
  "rayon",
  "serde",
@@ -2669,6 +2670,7 @@ dependencies = [
  "tauri-plugin-opener",
  "tempfile",
  "uuid",
+ "windows",
  "windows-sys 0.101.0",
  "winreg",
 ]
