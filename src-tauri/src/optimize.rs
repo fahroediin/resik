@@ -2,6 +2,7 @@
 //! snapshots, and a few fixed actions done by the OS's own tools. Answers are
 //! parsed here so every format is tested on every host.
 
+use crate::applog;
 use crate::cleaner::program;
 use crate::paths::Os;
 use crate::platform;
@@ -64,7 +65,25 @@ pub struct Report {
     pub snapshots: Option<Snapshots>,
 }
 
-pub fn status() -> Report {
+/// `logs` is Resik's own log: the OS only dates the runs of its own schedule.
+pub fn status(logs: &Path) -> Report {
+    let mut report = system_status();
+    report.trim.last = later(report.trim.last, last_own_trim(logs));
+    report
+}
+
+fn last_own_trim(logs: &Path) -> Option<String> {
+    let done = |e: &Value| e["data"]["action"] == "trim" && e["data"]["answer"]["status"] == "done";
+    applog::read(logs, "optimize").into_iter().find(done)?["time"].as_str().map(String::from)
+}
+
+/// The later of two dates, which may be in different time zones.
+fn later(a: Option<String>, b: Option<String>) -> Option<String> {
+    let time = |d: &Option<String>| d.as_deref().and_then(|d| chrono::DateTime::parse_from_rfc3339(d).ok());
+    if time(&b) > time(&a) { b } else { a }
+}
+
+fn system_status() -> Report {
     match Os::current() {
         Os::Windows => Report {
             trim: parse_windows_trim(&tools::run_powershell(WINDOWS_TRIM)),
@@ -392,6 +411,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_trim_by_resik_counts_as_the_last_run() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(last_own_trim(dir.path()), None);
+        let add = |day, action: &str, status: &str| {
+            let now = chrono::TimeZone::with_ymd_and_hms(&chrono::Local, 2026, 12, day, 0, 22, 57).unwrap();
+            let data = serde_json::json!({ "action": action, "answer": { "status": status } });
+            applog::append(dir.path(), now, "optimize", applog::Trigger::Manual, data).unwrap();
+            now.to_rfc3339()
+        };
+        let own = add(20, "trim", "done");
+        add(21, "trim", "cancelled");
+        add(22, "restore-points", "done");
+        assert_eq!(last_own_trim(dir.path()), Some(own.clone()));
+
+        let schedule = Some("2026-12-12T18:03:03+07:00".to_string());
+        assert_eq!(later(schedule.clone(), Some(own.clone())), Some(own.clone()));
+        assert_eq!(later(schedule.clone(), None), schedule);
+        assert_eq!(later(None, Some(own.clone())), Some(own));
+        // 01:00 in Jakarta is earlier than 20:00 UTC the day before.
+        let utc = Some("2026-12-19T20:00:00Z".to_string());
+        assert_eq!(later(utc.clone(), Some("2026-12-20T01:00:00+07:00".into())), utc);
+        assert_eq!(later(None, None), None);
+    }
+
+    #[test]
     fn windows_trim_report() {
         let got = parse_windows_trim(r#"{"media":4,"off":0,"task":3,"last":"2026-12-12T18:03:03+07:00"}"#);
         assert_eq!(
@@ -526,7 +570,7 @@ mod tests {
     // Reads this computer only.
     #[test]
     fn status_of_this_computer() {
-        let report = status();
+        let report = status(Path::new(""));
         assert_eq!(report.swap.is_some(), cfg!(target_os = "linux"));
         assert!(cfg!(windows) || report.hibernation.is_none());
         #[cfg(windows)]

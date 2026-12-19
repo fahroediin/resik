@@ -450,7 +450,7 @@ fn clamav_info() -> virus::clamav::Info {
 
 #[tauri::command(async)]
 fn optimize_status() -> optimize::Report {
-    optimize::status()
+    optimize::status(&paths().map(|p| p.logs_dir()).unwrap_or_default())
 }
 
 #[derive(Serialize)]
