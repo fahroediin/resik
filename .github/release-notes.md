@@ -1,6 +1,6 @@
-Dua perbaikan tampilan di Pembersih dan Optimasi. / Two display fixes in Cleaner and Optimize.
+Perbaikan angka di Ringkasan, Pembersih, dan Optimasi. / Corrected figures in Overview, Cleaner and Optimize.
 
-- **Pembersih:** ukuran yang tidak terbaca penuh tanpa izin admin kini ditulis sebagai angka minimal. Sebelumnya angkanya bisa jauh lebih kecil dari yang dibebaskan. / **Cleaner:** a size that cannot be read in full without admin rights is now shown as a minimum. Before, it could be far below what was freed.
+- **Ringkasan dan Pembersih:** ukuran yang tidak terbaca penuh tanpa izin admin kini ditulis sebagai angka minimal. Sebelumnya angkanya bisa jauh lebih kecil dari yang dibebaskan. / **Overview and Cleaner:** a size that cannot be read in full without admin rights is now shown as a minimum. Before, it could be far below what was freed.
 - **Optimasi:** TRIM yang dijalankan dari Resik kini tercatat sebagai TRIM terakhir. / **Optimize:** a TRIM started in Resik now counts as the last run.
 
 | OS | Berkas / File |
