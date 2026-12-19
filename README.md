@@ -36,13 +36,13 @@ Unduh dari halaman [Releases](https://github.com/fahroediin/resik/releases). Pak
 
 ### Windows 10 (1809) ke atas, x64
 
-1. Jalankan `Resik_1.0.0_x64-setup.exe`. Hak admin tidak diperlukan.
+1. Jalankan `Resik_*_x64-setup.exe`. Hak admin tidak diperlukan.
 2. Bila muncul "Windows protected your PC", pilih **More info**, lalu **Run anyway**.
 
 Cek hash di PowerShell:
 
 ```powershell
-Get-FileHash .\Resik_1.0.0_x64-setup.exe
+Get-FileHash .\Resik_*_x64-setup.exe
 ```
 
 ### macOS 12 ke atas, Apple Silicon dan Intel
@@ -60,20 +60,20 @@ Butuh WebKitGTK 4.1: Ubuntu 22.04, Debian 12, Fedora 38, atau yang lebih baru.
 Ubuntu, Debian, dan Mint:
 
 ```sh
-sudo apt install ./Resik_1.0.0_amd64.deb
+sudo apt install ./Resik_*_amd64.deb
 ```
 
 Fedora:
 
 ```sh
-sudo dnf install ./Resik-1.0.0-1.x86_64.rpm
+sudo dnf install ./Resik-*.x86_64.rpm
 ```
 
 Distro lain:
 
 ```sh
-chmod +x Resik_1.0.0_amd64.AppImage
-./Resik_1.0.0_amd64.AppImage
+chmod +x Resik_*_amd64.AppImage
+./Resik_*_amd64.AppImage
 ```
 
 ## Copot

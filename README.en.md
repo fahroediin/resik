@@ -36,13 +36,13 @@ Download from [Releases](https://github.com/fahroediin/resik/releases). The pack
 
 ### Windows 10 (1809) or later, x64
 
-1. Run `Resik_1.0.0_x64-setup.exe`. It needs no admin rights.
+1. Run `Resik_*_x64-setup.exe`. It needs no admin rights.
 2. If "Windows protected your PC" appears, choose **More info**, then **Run anyway**.
 
 Check the hash in PowerShell:
 
 ```powershell
-Get-FileHash .\Resik_1.0.0_x64-setup.exe
+Get-FileHash .\Resik_*_x64-setup.exe
 ```
 
 ### macOS 12 or later, Apple Silicon and Intel
@@ -60,20 +60,20 @@ Needs WebKitGTK 4.1: Ubuntu 22.04, Debian 12, Fedora 38, or later.
 Ubuntu, Debian and Mint:
 
 ```sh
-sudo apt install ./Resik_1.0.0_amd64.deb
+sudo apt install ./Resik_*_amd64.deb
 ```
 
 Fedora:
 
 ```sh
-sudo dnf install ./Resik-1.0.0-1.x86_64.rpm
+sudo dnf install ./Resik-*.x86_64.rpm
 ```
 
 Other distributions:
 
 ```sh
-chmod +x Resik_1.0.0_amd64.AppImage
-./Resik_1.0.0_amd64.AppImage
+chmod +x Resik_*_amd64.AppImage
+./Resik_*_amd64.AppImage
 ```
 
 ## Uninstall
