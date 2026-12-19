@@ -35,8 +35,7 @@ pub fn scan(target: &Target, progress: &Progress) -> Result<Report, String> {
     let Some(status) = tools::wait(&mut child, progress, SCAN_LIMIT).map_err(|e| e.to_string())? else {
         return Err("stopped".into());
     };
-    let threats = since(read(&tools::run_powershell(HISTORY_QUERY)), started);
-    report(status.code(), threats)
+    report(status.code(), since(ask()?, started))
 }
 
 /// Exit code 2 means either "threats left" or "the scan failed"; the history tells which.
@@ -70,9 +69,10 @@ $r = Invoke-CimMethod -Namespace root/Microsoft/Windows/Defender -ClassName MSFT
 if ($r.ReturnValue -eq 0) { 'ok' }
 "#;
 
-/// Numbers instead of texts, which follow the display language.
+/// Numbers instead of texts, which follow the display language. Any error ends it
+/// without an answer, so "could not be read" never looks like "no threats".
 const HISTORY_QUERY: &str = r#"
-$ErrorActionPreference = 'SilentlyContinue'
+$ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
 function Iso($d) { if ($d) { $d.ToString('yyyy-MM-ddTHH:mm:ssK') } }
 $ns = 'root/Microsoft/Windows/Defender'
@@ -103,9 +103,14 @@ struct Detection {
 /// A threat with the time of its last change, for telling new ones from old ones.
 type Dated = (Threat, Option<DateTime<Local>>);
 
-fn read(text: &str) -> Vec<Dated> {
-    let report: Value = serde_json::from_str(text).unwrap_or_default();
-    let list = match &report["threats"] {
+fn ask() -> Result<Vec<Dated>, String> {
+    read(&tools::run_powershell(HISTORY_QUERY)).ok_or_else(|| "the Defender history could not be read".into())
+}
+
+/// None when Defender gave no answer.
+fn read(text: &str) -> Option<Vec<Dated>> {
+    let report: Value = serde_json::from_str(text).ok()?;
+    let list = match report.get("threats")? {
         Value::Array(list) => list.clone(),
         Value::Null => vec![],
         one => vec![one.clone()], // PowerShell 5.1 may unwrap a list of one
@@ -133,7 +138,7 @@ fn read(text: &str) -> Vec<Dated> {
         })
         .collect();
     out.sort_by_key(|(_, changed)| std::cmp::Reverse(*changed));
-    out
+    Some(out)
 }
 
 fn state(active: bool, status: Option<u64>) -> State {
@@ -163,8 +168,8 @@ fn since(all: Vec<Dated>, started: DateTime<Local>) -> Vec<Threat> {
     all.into_iter().filter(|(_, changed)| changed.is_some_and(|c| c >= started)).map(|(t, _)| t).collect()
 }
 
-pub fn history() -> Vec<Threat> {
-    read(&tools::run_powershell(HISTORY_QUERY)).into_iter().map(|(t, _)| t).collect()
+pub fn history() -> Result<Vec<Threat>, String> {
+    Ok(ask()?.into_iter().map(|(t, _)| t).collect())
 }
 
 #[cfg(test)]
@@ -177,7 +182,7 @@ mod tests {
 
     #[test]
     fn history_is_read_newest_first() {
-        let got: Vec<_> = read(TWO).into_iter().map(|(t, _)| t).collect();
+        let got: Vec<_> = read(TWO).unwrap().into_iter().map(|(t, _)| t).collect();
         assert_eq!(got[0].name, "Virus:DOS/Test");
         assert_eq!((got[0].severity, got[0].state), (Severity::Severe, State::Quarantined));
         assert_eq!(got[0].path, r"C:\a.zip->test.com");
@@ -188,8 +193,8 @@ mod tests {
     #[test]
     fn only_threats_since_the_start_belong_to_a_scan() {
         let at = |t: &str| DateTime::parse_from_rfc3339(t).unwrap().with_timezone(&Local);
-        assert_eq!(since(read(TWO), at("2026-12-19T17:30:00+07:00")).len(), 1);
-        assert_eq!(since(read(TWO), at("2026-12-19T17:31:00+07:00")).len(), 0);
+        assert_eq!(since(read(TWO).unwrap(), at("2026-12-19T17:30:00+07:00")).len(), 1);
+        assert_eq!(since(read(TWO).unwrap(), at("2026-12-19T17:31:00+07:00")).len(), 0);
     }
 
     #[test]
@@ -201,17 +206,24 @@ mod tests {
 
     #[test]
     fn odd_answers_are_survived() {
-        assert!(read("").is_empty());
-        assert!(read(r#"{"threats":null}"#).is_empty());
+        assert!(read(r#"{"threats":null}"#).unwrap().is_empty());
         let one = r#"{"threats":{"id":"7","name":"","severity":null,"active":true,"status":1,"first":null,"last":null,"resources":"regkey:_HKCU\\Run"}}"#;
-        let got = read(one);
+        let got = read(one).unwrap();
         assert_eq!((got[0].0.name.as_str(), got[0].0.path.as_str()), ("ID 7", r"HKCU\Run"));
         assert!(since(got, Local::now()).is_empty(), "without a time it cannot be new");
     }
 
     #[test]
+    fn no_answer_is_not_the_same_as_no_threats() {
+        for silent in ["", "{}", "error: access denied"] {
+            assert!(read(silent).is_none(), "{silent}");
+        }
+        assert!(read(r#"{"threats":[]}"#).is_some());
+    }
+
+    #[test]
     fn exit_code_two_is_a_failure_only_without_threats() {
-        let threats = || read(TWO).into_iter().map(|(t, _)| t).collect::<Vec<_>>();
+        let threats = || read(TWO).unwrap().into_iter().map(|(t, _)| t).collect::<Vec<_>>();
         assert!(report(Some(2), vec![]).is_err());
         assert!(report(None, vec![]).is_err());
         assert_eq!(report(Some(2), threats()).unwrap().threats.len(), 2);

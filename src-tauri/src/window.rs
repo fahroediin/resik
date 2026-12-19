@@ -401,8 +401,8 @@ fn cancel_virus(tasks: State<Tasks>) {
 }
 
 #[tauri::command(async)]
-fn virus_history() -> Vec<virus::Threat> {
-    paths().map(|p| virus::history(&p)).unwrap_or_default()
+fn virus_history() -> Result<Vec<virus::Threat>, String> {
+    virus::history(&paths()?)
 }
 
 #[tauri::command(async)]

@@ -229,18 +229,18 @@ type HistoryProps = { defender: boolean; stamp: number; onSecurity: () => void; 
 
 function History({ defender, stamp, onSecurity, onError }: HistoryProps) {
   const { t, lang } = useText();
-  const [threats, setThreats] = useState<Threat[] | null>(null);
+  const [threats, setThreats] = useState<Threat[] | "failed" | null>(null);
   const [active, setActive] = useState<string | null>(null);
   useEffect(() => {
     let current = true;
-    const show = (list: Threat[]) => current && setThreats(list);
-    api.virusHistory().then(show, () => show([]));
+    const show = (next: Threat[] | "failed") => current && setThreats(next);
+    api.virusHistory().then(show, () => show("failed"));
     return () => {
       current = false;
     };
   }, [stamp]);
 
-  const rows = (threats ?? []).map((threat, i) => ({ key: String(i), threat }));
+  const rows = (Array.isArray(threats) ? threats : []).map((threat, i) => ({ key: String(i), threat }));
   const picked = rows.find((r) => r.key === active)?.threat;
   const file = picked && fileOf(picked.path);
   const columns = [
@@ -278,7 +278,7 @@ function History({ defender, stamp, onSecurity, onError }: HistoryProps) {
         activeKey={active}
         onActive={setActive}
         busy={!threats}
-        note={rows.length === 0 && t(threats ? "noThreats" : "readingHistory")}
+        note={rows.length === 0 && t(!threats ? "readingHistory" : threats === "failed" ? "historyFailed" : "noThreats")}
         cells={({ threat }) => {
           const severity = SEVERITY[threat.severity];
           const state = STATES[threat.state];

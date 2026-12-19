@@ -114,10 +114,10 @@ pub fn scan(request: &Request, progress: &Progress) -> Result<Report, String> {
 }
 
 /// Newest first.
-pub fn history(paths: &AppPaths) -> Vec<Threat> {
+pub fn history(paths: &AppPaths) -> Result<Vec<Threat>, String> {
     match Os::current() {
         Os::Windows => defender::history(),
-        _ => clamav::history(&paths.logs_dir()),
+        _ => Ok(clamav::history(&paths.logs_dir())),
     }
 }
 
