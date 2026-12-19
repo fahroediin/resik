@@ -1,6 +1,6 @@
 [package]
 name = "resik"
-version = "1.0.0"
+version = "1.0.1"
 description = "System monitor, safe cleaner and virus scan front-end for Windows, macOS and Linux"
 authors = ["Fahrudin"]
 license = "MIT"
