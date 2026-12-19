@@ -17,29 +17,34 @@ export DISPLAY=:7
 Xvfb :7 -screen 0 1024x600x24 & sleep 2
 openbox & sleep 1
 /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 & sleep 2
-# Without a desktop, the first GTK app of a session waits for the portal; measure that apart.
-zenity --info --text=plain & plain=$!
-for second in $(seq 60); do
-  xdotool search --onlyvisible --pid $plain > /dev/null 2>&1 && break
-  sleep 1
-done
-echo "a plain GTK app shows after $second seconds"
-kill $plain || true
-resik & window=$!
-found=
-for second in $(seq 60); do
-  found=$(xdotool search --onlyvisible --pid $window 2> /dev/null | tail -1) && [ -n "$found" ] && break
-  kill -0 $window 2> /dev/null || { code=0; wait $window || code=$?; echo "FAILED: resik ended with $code"; break; }
-  sleep 1
-done
-echo "window '${found:-none}' after $second seconds"
+# Seconds until the window of a program shows; its pid is in $window, the window in $found.
+show() {
+  local name=$1; shift
+  "$@" & window=$!
+  found=; local start; start=$(date +%s%N)
+  for _ in $(seq 400); do
+    found=$(xdotool search --onlyvisible --pid $window 2> /dev/null | tail -1) && [ -n "$found" ] && break
+    kill -0 $window 2> /dev/null || { echo "FAILED: $name ended"; return; }
+    if [ "$name" = cold ] && [ $(( ($(date +%s%N) - start) / 1000000000 )) -ge 4 ] && [ ! -e traced ]; then
+      touch traced
+      sudo gdb -p $window -batch -ex "bt 40" 2> /dev/null | grep -E "^#" | cut -c1-160 || true
+    fi
+    sleep 0.1
+  done
+  echo "start $name: $(( ($(date +%s%N) - start) / 1000000 )) ms, window ${found:-none}"
+}
+stop() { kill $window || true; wait $window 2> /dev/null || true; }
+portal_off() { systemctl --user stop xdg-desktop-portal xdg-desktop-portal-gtk 2> /dev/null || true; sleep 1; }
+show plain zenity --info --text=plain; stop
+show cold resik; stop
+show again resik; stop
+# What every desktop does at login: tell the session services which screen to use.
+portal_off
+dbus-update-activation-environment --systemd DISPLAY XDG_CURRENT_DESKTOP=GNOME
+show desktop resik
 env | grep -E "^(DBUS|XDG|GDK|WEBKIT|DISPLAY|HOME)" || true
 ps -eo pid,ppid,stat,etimes,args | grep -iE "resik|webkit|dbus|portal" | grep -v grep || true
 xwininfo -root -tree | head -40 || true
-if [ -z "$found" ] && kill -0 $window 2> /dev/null; then
-  sudo cat /proc/$window/wchan; echo
-  sudo gdb -p $window -batch -ex "thread apply all bt 25" 2> /dev/null | grep -E "^(Thread|#)" | head -80 || true
-fi
 sleep 5
 import -window root pictures/linux-window.png
 for page in 2 3 4 5 6; do

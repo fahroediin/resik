@@ -11,6 +11,7 @@ open "$app"
 sleep 12
 pid=$(pgrep -f "$app/Contents/MacOS" | head -1)
 echo "running as $pid"
+osascript -e 'tell application "System Events"' -e "get {position, size} of window 1 of (first process whose unix id is $pid)" -e 'end tell' || true
 for page in 1 2 3 4 5 6; do
   osascript -e 'tell application "System Events"' -e "set frontmost of (first process whose unix id is $pid) to true" \
     -e "keystroke \"$page\" using command down" -e 'end tell' || echo "no keys for page $page"

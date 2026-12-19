@@ -22,12 +22,14 @@ jobs:
         include:
           - { name: macos, runner: macos-latest, package: "*.dmg" }
           - { name: linux, runner: ubuntu-22.04, package: "*_amd64.deb" }
+          - { name: windows, runner: windows-2022, package: "*-setup.exe" }
     steps:
       - uses: actions/checkout@v4
       - name: Package of the chosen run or of the newest release
         env:
           GH_TOKEN: ${{ github.token }}
           RUN: ${{ inputs.run }}
+        shell: bash
         run: |
           if [ -n "$RUN" ]; then
             gh run download "$RUN" -n packages-${{ matrix.name }} -D all
@@ -37,7 +39,11 @@ jobs:
             gh release download --pattern "${{ matrix.package }}" --dir packages
           fi
           ls packages
-      - run: bash .github/scripts/look-${{ matrix.name }}.sh
+      - if: matrix.name != 'windows'
+        run: bash .github/scripts/look-${{ matrix.name }}.sh
+      - if: matrix.name == 'windows'
+        shell: pwsh
+        run: .github/scripts/look-windows.ps1
       - if: always()
         uses: actions/upload-artifact@v4
         with:

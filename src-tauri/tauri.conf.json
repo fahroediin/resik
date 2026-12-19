@@ -16,8 +16,9 @@
         "title": "Resik",
         "width": 1100,
         "height": 720,
-        "minWidth": 960,
-        "minHeight": 640,
+        "minWidth": 880,
+        "minHeight": 440,
+        "preventOverflow": { "width": 16, "height": 56 },
         "center": true,
         "additionalBrowserArgs": "--disable-gpu --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection"
       }

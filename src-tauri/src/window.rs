@@ -559,39 +559,6 @@ fn use_light_renderer() {
     }
 }
 
-/// The part of `free` (screen without taskbar or dock, minus the window frame) that the
-/// window takes; None when the wanted size fits.
-fn fitting(wanted: (f64, f64), free: (f64, f64)) -> Option<(f64, f64)> {
-    let size = (wanted.0.min(free.0), wanted.1.min(free.1));
-    (size != wanted && size.0 > 0.0 && size.1 > 0.0).then_some(size)
-}
-
-/// On a small or strongly scaled screen the window would reach past the edges, with its
-/// title bar buttons out of reach.
-fn fit_screen(window: &tauri::WebviewWindow) -> tauri::Result<()> {
-    let Some(monitor) = window.current_monitor()?.or(window.primary_monitor()?) else { return Ok(()) };
-    let scale = monitor.scale_factor();
-    let area = monitor.work_area();
-    let free = area.size.to_logical::<f64>(scale);
-    let inner = window.inner_size()?.to_logical::<f64>(scale);
-    let outer = window.outer_size()?.to_logical::<f64>(scale);
-    let frame = (outer.width - inner.width, outer.height - inner.height);
-    let room = (free.width - frame.0, free.height - frame.1);
-    let Some((width, height)) = fitting((inner.width, inner.height), room) else { return Ok(()) };
-    // The smallest size comes first: it would hold the window at its old size.
-    let (min_width, min_height) = MIN_SIZE;
-    window.set_min_size(Some(tauri::LogicalSize::new(min_width.min(width), min_height.min(height))))?;
-    window.set_size(tauri::LogicalSize::new(width, height))?;
-    let corner = area.position.to_logical::<f64>(scale);
-    window.set_position(tauri::LogicalPosition::new(
-        corner.x + (room.0 - width) / 2.0,
-        corner.y + (room.1 - height) / 2.0,
-    ))
-}
-
-/// The same as minWidth and minHeight in tauri.conf.json.
-const MIN_SIZE: (f64, f64) = (960.0, 640.0);
-
 pub fn run() {
     #[cfg(target_os = "linux")]
     use_light_renderer();
@@ -635,9 +602,6 @@ pub fn run() {
         .manage(WatchProcesses::default())
         .manage(Tasks::default())
         .setup(|app| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = fit_screen(&window);
-            }
             let handle = app.handle().clone();
             std::thread::spawn(move || feed(handle));
             Ok(())
@@ -653,26 +617,4 @@ pub fn run() {
                 }
             }
         });
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_window_shrinks_to_a_small_screen_only() {
-        assert_eq!(fitting((1100.0, 720.0), (1920.0, 1040.0)), None);
-        assert_eq!(fitting((1100.0, 720.0), (1100.0, 720.0)), None);
-        // 1366x768 at 125 %, and a small Mac screen.
-        assert_eq!(fitting((1100.0, 720.0), (1092.0, 544.0)), Some((1092.0, 544.0)));
-        assert_eq!(fitting((1100.0, 720.0), (1024.0, 650.0)), Some((1024.0, 650.0)));
-        assert_eq!(fitting((1100.0, 720.0), (0.0, 0.0)), None, "a screen without a size is no answer");
-    }
-
-    #[test]
-    fn the_smallest_size_is_that_of_the_configuration() {
-        let conf: serde_json::Value = serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
-        let window = &conf["app"]["windows"][0];
-        assert_eq!((window["minWidth"].as_f64(), window["minHeight"].as_f64()), (Some(MIN_SIZE.0), Some(MIN_SIZE.1)));
-    }
 }
