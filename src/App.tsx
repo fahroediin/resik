@@ -12,12 +12,14 @@ import { shortcut } from "./lib/shortcuts";
 import { applyTheme } from "./lib/theme";
 import { useAnalysis } from "./lib/useAnalysis";
 import { useCleaning } from "./lib/useCleaning";
+import { useVirus } from "./lib/useVirus";
 import { AnalysisPage } from "./pages/AnalysisPage";
 import { CleanerPage } from "./pages/CleanerPage";
 import { FOOT, MAIN, type NavItem, type Page } from "./pages/nav";
 import { Overview, type Live } from "./pages/Overview";
 import { Processes } from "./pages/Processes";
 import { SettingsPage } from "./pages/SettingsPage";
+import { VirusPage } from "./pages/VirusPage";
 
 const NO_DETAILS: Details = {
   virus: { state: "unknown", realTime: false, definitionAgeDays: null, lastScan: null },
@@ -36,6 +38,14 @@ export default function App() {
   const [stamp, setStamp] = useState(0);
   const analysis = useAnalysis();
   const cleaning = useCleaning();
+  const [virusStamp, setVirusStamp] = useState(0);
+  // After a scan or an update the old status stays in view until the new one is here.
+  const scanning = useVirus(
+    useCallback(() => {
+      setVirusStamp((n) => n + 1);
+      api.systemDetails().then(setDetails, () => {});
+    }, []),
+  );
   const lang = resolveLang(settings.language, navigator.language);
   const t = (key: Key, values?: Values) => translate(lang, key, values);
 
@@ -157,6 +167,15 @@ export default function App() {
               stamp={stamp}
               saved={settings.cleanTargets}
               onSave={(cleanTargets) => change({ ...settings, cleanTargets })}
+            />
+          ) : page === "virus" ? (
+            <VirusPage
+              info={info}
+              virus={details?.virus}
+              scanning={scanning}
+              stamp={stamp + virusStamp}
+              onRefresh={refresh}
+              onError={setError}
             />
           ) : page === "settings" ? (
             <SettingsPage

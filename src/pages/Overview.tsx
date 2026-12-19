@@ -148,7 +148,7 @@ function CleanPanel({ onOpen }: { onOpen: () => void }) {
   );
 }
 
-const VIRUS: Record<Virus["state"], { tone: Tone; title: Key }> = {
+export const VIRUS: Record<Virus["state"], { tone: Tone; title: Key }> = {
   active: { tone: "ok", title: "defenderActive" },
   passive: { tone: "ok", title: "defenderPassive" },
   off: { tone: "danger", title: "defenderOff" },

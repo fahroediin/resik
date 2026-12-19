@@ -62,6 +62,9 @@ export function formatDuration(seconds: number, lang: Lang): string {
 
 export const formatCount = (n: number, lang: Lang) => n.toLocaleString(lang === "id" ? "id-ID" : "en-US");
 
+export const formatDate = (date: Date, lang: Lang) =>
+  date.toLocaleDateString(lang === "id" ? "id-ID" : "en-US", { day: "numeric", month: "short", year: "numeric" });
+
 /** Calendar days from `from` to `to`. */
 export function daysBetween(from: Date, to: Date): number {
   const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000;

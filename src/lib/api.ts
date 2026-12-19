@@ -112,6 +112,28 @@ export type CleanOutcome = {
 };
 export type CleanReport = { targets: CleanOutcome[]; adminCancelled: boolean };
 export type CleanProgress = { files: number; bytes: number; seconds: number };
+export type ScanRequest = { kind: "quick" | "full" | "downloads" | "home" } | { kind: "folder"; path: string };
+export type ThreatState =
+  | "open"
+  | "cleaned"
+  | "quarantined"
+  | "removed"
+  | "allowed"
+  | "blocked"
+  | "closed"
+  /** ClamAV only reports; the file is where it was. */
+  | "found";
+export type Threat = {
+  name: string;
+  severity: "low" | "moderate" | "high" | "severe" | "unknown";
+  state: ThreatState;
+  time: string | null;
+  path: string;
+};
+export type ScanReport = { files: number | null; unreadable: number; threats: Threat[] };
+export type ScanProgress = { files: number; seconds: number };
+/** Install commands, and whether a system service already updates the definitions. */
+export type ClamInfo = { guide: string[]; autoUpdate: boolean };
 export type Details = { virus: Virus; drives: Drive[] };
 
 function subscribe<T>(event: string, handler: (payload: T) => void): () => void {
@@ -153,6 +175,15 @@ const tauri = {
   cancelAnalysis: () => invoke<void>("cancel_analysis"),
   lastAnalysis: () => invoke<AnalysisSummary | null>("last_analysis"),
   onAnalysis: (handler: (progress: AnalysisProgress) => void): (() => void) => subscribe("analysis", handler),
+  pickFolder: () => invoke<string | null>("pick_folder"),
+  scanVirus: (request: ScanRequest) => invoke<Answer<ScanReport>>("scan_virus", { request }),
+  cancelVirus: () => invoke<void>("cancel_virus"),
+  onVirus: (handler: (progress: ScanProgress) => void): (() => void) => subscribe("virus", handler),
+  virusHistory: () => invoke<Threat[]>("virus_history"),
+  updateDefinitions: () => invoke<Answer<null>>("update_definitions"),
+  offlineScan: () => invoke<Answer<null>>("offline_scan"),
+  openWindowsSecurity: () => invoke<void>("open_windows_security"),
+  clamavInfo: () => invoke<ClamInfo>("clamav_info"),
   /** Shows the item in the file manager. */
   reveal: (path: string) => revealItemInDir(path),
   /** Title bar and form controls follow the chosen theme. */

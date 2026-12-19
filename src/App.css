@@ -559,6 +559,67 @@ input::placeholder {
   flex: 1;
 }
 
+/* Virus page */
+.scan-list {
+  flex: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.scan-list li {
+  display: grid;
+  grid-template-columns: 136px minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: var(--sp-4);
+  min-height: calc(var(--ctl) + 2 * var(--sp-2));
+  padding: 0 var(--sp-3);
+}
+
+.scan-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.scan-list .btn {
+  justify-content: center;
+}
+
+.threat-table :is(.table-head, .table-row) {
+  grid-template-columns: minmax(0, 1fr) 64px 128px 96px minmax(0, 1.2fr);
+}
+
+.threat-table-clam :is(.table-head, .table-row) {
+  grid-template-columns: minmax(0, 1fr) 128px 96px minmax(0, 1.6fr);
+}
+
+.commands {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.commands li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+}
+
+.commands code {
+  min-width: 0;
+  user-select: text;
+}
+
+.commands code span {
+  white-space: nowrap;
+}
+
+.panel-lines + .toolbar-end {
+  align-self: center;
+}
+
 .table:focus-visible {
   outline-offset: -2px;
 }
@@ -723,16 +784,16 @@ input::placeholder {
   text-align: right;
 }
 
-:is(.clean-table, .result-table) .status {
+:is(.clean-table, .result-table, .threat-table) .status {
   display: flex;
   align-items: center;
 }
 
-:is(.clean-table, .result-table) .status svg {
+:is(.clean-table, .result-table, .threat-table) .status svg {
   margin-top: 0;
 }
 
-:is(.clean-table, .result-table) .status > span {
+:is(.clean-table, .result-table, .threat-table) .status > span {
   overflow: hidden;
   text-overflow: ellipsis;
 }

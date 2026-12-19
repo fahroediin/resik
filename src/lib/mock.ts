@@ -1,5 +1,5 @@
-/** Sample data for layout work in a browser: ?os=linux, ?case=bad or ?case=empty. */
-import type { AnalysisReport, Api, Capabilities, CleanItem, Details, ProcessRow, Settings, StartupItem } from "./api";
+/** Sample data for layout work in a browser: ?os=linux, ?case=bad or ?case=empty; ?virus=passive and so on. */
+import type { AnalysisReport, Api, Capabilities, CleanItem, Details, ProcessRow, Settings, StartupItem, Threat, Virus } from "./api";
 
 const params = new URLSearchParams(location.search);
 const os = (params.get("os") ?? "windows") as Capabilities["os"];
@@ -12,7 +12,8 @@ let settings: Settings = { language: null, theme: "system", cleanTargets: null }
 let tick = 0;
 
 const defender = { realTime: true, definitionAgeDays: 0, lastScan: daysAgo(1) };
-const clam = { state: "missing", realTime: false, definitionAgeDays: null, lastScan: null } as const;
+const virusState = params.get("virus") as Virus["state"] | null;
+const clam = { realTime: false, definitionAgeDays: scenario === "bad" ? null : 1, lastScan: null };
 
 const MB = 1024 ** 2;
 const APPS: [name: string, count: number, memory: number, locked?: ProcessRow["locked"]][] = [
@@ -124,6 +125,18 @@ let cleanable: CleanItem[] =
 let sweeping = false;
 let cleanHandler: Parameters<Api["onCleaning"]>[0] = () => {};
 
+let threats: Threat[] =
+  scenario === "empty"
+    ? []
+    : os === "windows"
+      ? [
+          { name: "Trojan:Win32/Wacatac.B!ml", severity: "severe", state: scenario === "bad" ? "open" : "quarantined", time: daysAgo(3), path: at("Users", "budi", "Downloads", "pemasang-gratis-versi-lengkap.zip->setup.exe") },
+          { name: "PUA:Win32/InstallCore", severity: "low", state: "closed", time: daysAgo(580), path: at("Users", "budi", "Downloads", "player.exe") },
+        ]
+      : [{ name: "Win.Test.EICAR_HDB-1", severity: "unknown", state: "found", time: daysAgo(3), path: at("home", "budi", "Downloads", "eicar.com") }];
+let scan = { on: false };
+let virusHandler: Parameters<Api["onVirus"]>[0] = () => {};
+
 let running = { on: false, seconds: 0 };
 let analysisHandler: Parameters<Api["onAnalysis"]>[0] = () => {};
 
@@ -147,7 +160,10 @@ export const mock: Api = {
     await wait(600);
     const bad = scenario === "bad";
     return {
-      virus: os === "windows" ? { ...defender, state: bad ? "off" : "active" } : clam,
+      virus:
+        os === "windows"
+          ? { ...defender, state: virusState ?? (bad ? "off" : "active") }
+          : { ...clam, state: virusState ?? "missing" },
       drives:
         scenario === "empty"
           ? []
@@ -269,6 +285,53 @@ export const mock: Api = {
     running.on = false;
   },
   lastAnalysis: async () => (scenario === "empty" ? null : { ...report().summary, finishedAt: daysAgo(1) }),
+  pickFolder: async () => at("Users", "budi", "Documents", "Folder dengan nama yang panjang sekali", "Arsip proyek lama tahun 2024"),
+  onVirus: (handler) => {
+    virusHandler = handler;
+    return () => {};
+  },
+  scanVirus: async () => {
+    scan = { on: true };
+    for (let i = 1; i <= 6 && scan.on; i++) {
+      await wait(500);
+      virusHandler({ files: i * 2311, seconds: i * 31 });
+    }
+    if (!scan.on) return { status: "cancelled" };
+    scan.on = false;
+    if (scenario === "bad") return { status: "failed", detail: "mock" };
+    const found = scenario === "empty" ? [] : threats.slice(0, 1).map((x) => ({ ...x, time: daysAgo(0) }));
+    threats = [...found, ...threats];
+    const clamav = os !== "windows";
+    return { status: "done", result: { files: clamav ? 13_866 : null, unreadable: clamav ? 12 : 0, threats: found } };
+  },
+  cancelVirus: async () => {
+    scan.on = false;
+  },
+  virusHistory: async () => {
+    await wait(500);
+    return threats;
+  },
+  updateDefinitions: async () => {
+    await wait(1500);
+    return scenario === "bad" ? { status: "failed", detail: "mock" } : { status: "done", result: null };
+  },
+  offlineScan: async () => ({ status: "cancelled" }),
+  openWindowsSecurity: async () => {
+    if (scenario === "bad") throw new Error("mock");
+  },
+  clamavInfo: async () => ({
+    guide:
+      os === "macos"
+        ? [
+            "brew install clamav",
+            `sed '/^Example/d' "$(brew --prefix)/etc/clamav/freshclam.conf.sample" > "$(brew --prefix)/etc/clamav/freshclam.conf"`,
+            "freshclam",
+          ]
+        : scenario === "empty"
+          ? []
+          : ["sudo apt install clamav"],
+    autoUpdate: os === "linux" && scenario !== "bad",
+  }),
   reveal: async () => {
     if (scenario === "bad") throw new Error("mock");
   },
