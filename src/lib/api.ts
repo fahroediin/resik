@@ -52,7 +52,7 @@ export type Sample = {
   disks: Disk[];
   uptimeSeconds: number;
 };
-export type Cleanable = { finishedAt: string; bytes: number };
+export type Cleanable = { finishedAt: string; bytes: number; atLeast: boolean };
 export type Virus = {
   state: "active" | "passive" | "off" | "installed" | "missing" | "unknown";
   realTime: boolean;

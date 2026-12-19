@@ -40,6 +40,9 @@ pub struct AppInfo {
 pub struct Cleanable {
     finished_at: String,
     bytes: u64,
+    /// A part could not be read. Files from before 1.0.1 do not say.
+    #[serde(default)]
+    at_least: bool,
 }
 
 fn paths() -> Result<AppPaths, String> {
@@ -77,10 +80,8 @@ fn last_cleanable() -> Option<Cleanable> {
 
 /// The sum for the overview: everything that "select all" covers.
 fn remember_cleanable(items: &[clean::Item]) -> Result<Cleanable, String> {
-    let result = Cleanable {
-        bytes: items.iter().filter(|i| i.select_all).filter_map(|i| i.bytes).sum(),
-        finished_at: chrono::Local::now().to_rfc3339(),
-    };
+    let (bytes, at_least) = clean::total(items);
+    let result = Cleanable { bytes, at_least, finished_at: chrono::Local::now().to_rfc3339() };
     storage::write_json(&paths()?.last_measure_file(), &result).map_err(|e| e.to_string())?;
     Ok(result)
 }

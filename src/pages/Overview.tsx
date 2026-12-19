@@ -126,7 +126,7 @@ function CleanPanel({ onOpen }: { onOpen: () => void }) {
       <div className="panel-body">
         <div>
           <strong className={last ? "panel-figure" : "panel-empty"}>
-            {last ? formatSize(last.bytes, lang) : t("cleanNever")}
+            {last ? (last.atLeast ? t("sizeAtLeastShort", { size: formatSize(last.bytes, lang) }) : formatSize(last.bytes, lang)) : t("cleanNever")}
           </strong>
           {state === "failed" ? (
             <Status tone="danger">{t("measureFailed")}</Status>

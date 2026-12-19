@@ -77,6 +77,12 @@ fn known_size(admin: bool, m: &Measure) -> (Option<u64>, bool) {
     if m.bytes == 0 && (m.unreadable || more) { (None, false) } else { (Some(m.bytes), more) }
 }
 
+/// What "select all" covers, and whether that is only a minimum.
+pub fn total(items: &[Item]) -> (u64, bool) {
+    let all = || items.iter().filter(|i| i.select_all);
+    (all().filter_map(|i| i.bytes).sum(), all().any(|i| i.at_least || i.bytes.is_none()))
+}
+
 type Env = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
 pub struct Cleaner {
@@ -349,6 +355,17 @@ mod tests {
         assert_eq!(known_size(false, &m(795, false, true)), (Some(795), false));
         assert_eq!(known_size(false, &m(0, false, true)), (Some(0), false));
         assert_eq!(known_size(false, &m(0, true, true)), (None, false));
+    }
+
+    #[test]
+    fn the_total_is_a_minimum_when_a_part_is_unknown() {
+        let item = |bytes, at_least, select_all| Item {
+            id: "a", group: Group::System, bytes, at_least, admin: true, select_all, state: State::Ready,
+        };
+        assert_eq!(total(&[item(Some(5), false, true), item(Some(7), false, true)]), (12, false));
+        assert_eq!(total(&[item(Some(5), false, true), item(Some(7), true, true)]), (12, true));
+        assert_eq!(total(&[item(Some(5), false, true), item(None, false, true)]), (5, true));
+        assert_eq!(total(&[item(Some(5), false, true), item(None, false, false)]), (5, false));
     }
 
     #[test]

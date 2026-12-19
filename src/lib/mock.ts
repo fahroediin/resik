@@ -201,11 +201,11 @@ export const mock: Api = {
           : [{ name: "KBG50ZNV512G KIOXIA", bytes: 512e9, health: bad ? "failing" : "healthy" }],
     };
   },
-  lastCleanable: async () => (scenario === "empty" ? null : { finishedAt: daysAgo(1), bytes: 8.1 * GB }),
+  lastCleanable: async () => (scenario === "empty" ? null : { finishedAt: daysAgo(1), bytes: 8.1 * GB, atLeast: true }),
   measureCleanable: async () => {
     await wait(1500);
     if (scenario === "bad") throw new Error("mock");
-    return { finishedAt: new Date().toISOString(), bytes: 8.3 * GB };
+    return { finishedAt: new Date().toISOString(), bytes: 8.3 * GB, atLeast: true };
   },
   cleanItems: async () => {
     await wait(700);
