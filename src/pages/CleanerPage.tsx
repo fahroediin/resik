@@ -7,8 +7,8 @@ import { Notice } from "../components/Notice";
 import { PageState } from "../components/PageState";
 import { Status, type Tone } from "../components/Status";
 import type { AppInfo, CleanGroup, CleanItem, CleanOutcome, CleanReport } from "../lib/api";
-import { GROUPS, defaultChoice, picked, targetText, toggleAll, totalBytes } from "../lib/cleaning";
-import { formatCount, formatDuration, formatSize } from "../lib/format";
+import { GROUPS, defaultChoice, isMinimum, picked, targetText, toggleAll, totalBytes } from "../lib/cleaning";
+import { formatCount, formatDuration, formatSize, type Lang } from "../lib/format";
 import { useText, type Key } from "../lib/i18n";
 import type { CleanRun, Cleaning } from "../lib/useCleaning";
 
@@ -52,6 +52,7 @@ export function CleanerPage({ info, cleaning, stamp, saved, onSave }: Props) {
   const everything = items.filter((i) => i.selectAll && i.state === "ready");
   const all = everything.length > 0 && everything.every((i) => choice.has(i.id));
   const size = (bytes: number) => formatSize(bytes, lang);
+  const totalText = isMinimum(now) ? t("sizeAtLeast", { size: size(total) }) : size(total);
 
   function choose(next: Set<string>) {
     const isTrash = (id: string) => items!.some((i) => i.id === id && i.group === "trash");
@@ -85,7 +86,7 @@ export function CleanerPage({ info, cleaning, stamp, saved, onSave }: Props) {
             {t(measuring ? "measuring" : "measureAgain")}
           </Button>
           <Button icon={Brush} primary disabled={now.length === 0 || measuring} onClick={() => setAsking(true)}>
-            {total > 0 ? t("cleanSize", { size: size(total) }) : t("clean")}
+            {total > 0 ? t("cleanSize", { size: totalText }) : t("clean")}
           </Button>
         </div>
       </div>
@@ -110,7 +111,7 @@ export function CleanerPage({ info, cleaning, stamp, saved, onSave }: Props) {
       </div>
       {asking && (
         <Confirm
-          title={total > 0 ? t("cleanAskSize", { size: size(total) }) : t("cleanAsk")}
+          title={total > 0 ? t("cleanAskSize", { size: totalText }) : t("cleanAsk")}
           text={askText()}
           action={t("clean")}
           onClose={() => setAsking(false)}
@@ -124,7 +125,7 @@ export function CleanerPage({ info, cleaning, stamp, saved, onSave }: Props) {
             {now.map((item) => (
               <li key={item.id}>
                 <span>{targetText(item.id, lang).name}</span>
-                <span>{item.bytes === null ? "-" : size(item.bytes)}</span>
+                <span>{itemSize(item, t, lang)}</span>
               </li>
             ))}
           </ul>
@@ -139,6 +140,12 @@ export function CleanerPage({ info, cleaning, stamp, saved, onSave }: Props) {
     if (!info.admin && now.some((i) => i.admin)) parts.push(t("cleanAskAdmin"));
     return parts.join(" ");
   }
+}
+
+function itemSize(item: CleanItem, t: ReturnType<typeof useText>["t"], lang: Lang): string {
+  if (item.bytes === null) return "-";
+  const size = formatSize(item.bytes, lang);
+  return item.atLeast ? t("sizeAtLeastShort", { size }) : size;
 }
 
 /** Up and down move between the boxes; Tab and space work as everywhere. */
@@ -173,7 +180,7 @@ function Row({ item, checked, onToggle }: { item: CleanItem; checked: boolean; o
       <div title={status.text}>
         <Status tone={status.tone}>{status.text}</Status>
       </div>
-      <div>{item.bytes === null ? "-" : formatSize(item.bytes, lang)}</div>
+      <div>{itemSize(item, t, lang)}</div>
     </label>
   );
 }

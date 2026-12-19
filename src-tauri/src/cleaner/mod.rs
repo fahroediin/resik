@@ -82,6 +82,7 @@ pub fn measure_target(
                 out.measure.bytes += m.bytes;
                 out.measure.files += m.files;
                 out.measure.unreadable |= m.unreadable;
+                out.measure.partial |= m.partial;
             }
             Err(e) => out.errors.push((path, e)),
         }

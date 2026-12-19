@@ -123,6 +123,8 @@ export type CleanItem = {
   group: CleanGroup;
   /** null when only an admin or the tool itself can tell. */
   bytes: number | null;
+  /** Only an admin can see all of it, so `bytes` is a minimum. */
+  atLeast: boolean;
   admin: boolean;
   selectAll: boolean;
   state: "ready" | "empty" | "running";

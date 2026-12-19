@@ -116,6 +116,7 @@ const target = (id: string, group: CleanItem["group"], mb: number | null, more: 
   id,
   group,
   bytes: mb === null ? null : mb * MB,
+  atLeast: false,
   admin: false,
   selectAll: group !== "trash",
   state: mb === 0 || scenario === "empty" ? "empty" : "ready",
@@ -140,6 +141,7 @@ let cleanable: CleanItem[] =
         target("windows-update", "system", 263, admin),
         target("delivery-optimization", "system", null, admin),
         target("crash-dumps", "system", 0),
+        target("error-reports", "system", 795, { ...admin, atLeast: true }),
         target("memory-dump", "system", 912, admin),
         target("thumbnails", "system", 432),
         ...shared,
@@ -171,7 +173,7 @@ let analysisHandler: Parameters<Api["onAnalysis"]>[0] = () => {};
 
 export const mock: Api = {
   appInfo: async () => ({
-    version: "1.0.0",
+    version: "1.0.1",
     admin: false,
     capabilities: {
       os,

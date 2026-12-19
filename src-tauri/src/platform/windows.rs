@@ -172,7 +172,7 @@ pub fn recycle_bin() -> Option<Measure> {
         (SHQueryRecycleBinW(std::ptr::null(), &mut info) >= 0).then_some(Measure {
             bytes: info.i64Size as u64,
             files: info.i64NumItems as u64,
-            unreadable: false,
+            ..Default::default()
         })
     }
 }

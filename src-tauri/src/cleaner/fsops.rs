@@ -41,6 +41,8 @@ pub struct Measure {
     pub files: u64,
     /// The folder itself may not be listed, usually for lack of admin rights.
     pub unreadable: bool,
+    /// This folder or one inside it may not be listed, so there can be more than `bytes`.
+    pub partial: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -116,6 +118,7 @@ impl Walk<'_> {
     fn visit(&mut self, dir: &Path) -> bool {
         let Ok(entries) = fs::read_dir(dir) else {
             self.report.skipped_files += 1;
+            self.measure.partial = true;
             return false;
         };
         let mut deleted_any = false;
@@ -222,7 +225,7 @@ fn open_file(file: &Path) -> Result<Option<Metadata>, FsError> {
 
 /// For single-file targets such as MEMORY.DMP.
 pub fn measure_file(file: &Path) -> Result<Measure, FsError> {
-    Ok(open_file(file)?.map(|m| Measure { bytes: m.len(), files: 1, unreadable: false }).unwrap_or_default())
+    Ok(open_file(file)?.map(|m| Measure { bytes: m.len(), files: 1, ..Default::default() }).unwrap_or_default())
 }
 
 pub fn clean_file(file: &Path, progress: &Progress) -> Result<CleanReport, FsError> {
@@ -298,6 +301,23 @@ pub mod tests {
         Rule { min_age: DAY * days as u32, name: NameFilter::Any }
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_closed_folder_inside_makes_the_size_a_minimum() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        write(&dir.path().join("open.bin"), 100, 0);
+        write(&dir.path().join("closed/hidden.bin"), 900, 0);
+        let closed = dir.path().join("closed");
+        fs::set_permissions(&closed, fs::Permissions::from_mode(0o000)).unwrap();
+        if fs::read_dir(&closed).is_ok() {
+            return; // root reads everything
+        }
+        let m = measure(dir.path(), &Rule { min_age: Duration::ZERO, name: NameFilter::Any }).unwrap();
+        fs::set_permissions(&closed, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(m, Measure { bytes: 100, files: 1, unreadable: false, partial: true });
+    }
+
     #[test]
     fn measure_counts_only_eligible_files() {
         let dir = tempfile::tempdir().unwrap();
@@ -306,7 +326,7 @@ pub mod tests {
         write(&t.join("sub/old2.bin"), 500, 5);
         write(&t.join("new.bin"), 300, 0);
         let m = measure(&t, &rule(2)).unwrap();
-        assert_eq!(m, Measure { bytes: 1500, files: 2, unreadable: false });
+        assert_eq!(m, Measure { bytes: 1500, files: 2, ..Default::default() });
         assert_eq!(measure(&t, &rule(0)).unwrap().bytes, 1800);
     }
 
@@ -425,7 +445,7 @@ pub mod tests {
         let dir = tempfile::tempdir().unwrap();
         let f = dir.path().join("win").join("MEMORY.DMP");
         write(&f, 700, 0);
-        assert_eq!(measure_file(&f).unwrap(), Measure { bytes: 700, files: 1, unreadable: false });
+        assert_eq!(measure_file(&f).unwrap(), Measure { bytes: 700, files: 1, ..Default::default() });
         let r = clean_file(&f).unwrap();
         assert_eq!((r.freed_bytes, r.deleted_files), (700, 1));
         assert!(!f.exists());

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import rust from "../../src-tauri/src/cleaner/targets.rs?raw";
 import type { CleanItem } from "./api";
-import { TARGET_TEXT, defaultChoice, picked, toggleAll, totalBytes } from "./cleaning";
+import { TARGET_TEXT, defaultChoice, isMinimum, picked, toggleAll, totalBytes } from "./cleaning";
 
 const item = (id: string, more: Partial<CleanItem> = {}): CleanItem => ({
-  id, group: "system", bytes: 10, admin: false, selectAll: true, state: "ready", ...more,
+  id, group: "system", bytes: 10, atLeast: false, admin: false, selectAll: true, state: "ready", ...more,
 });
 const items = [
   item("temp"),
@@ -23,6 +23,12 @@ describe("cleaner choice", () => {
     const now = picked(items, new Set(["temp", "chrome", "npm"]));
     expect(now.map((i) => i.id)).toEqual(["temp", "npm"]);
     expect(totalBytes(now)).toBe(10);
+  });
+
+  it("calls the total a minimum when a part cannot be read", () => {
+    expect(isMinimum([item("temp")])).toBe(false);
+    expect(isMinimum([item("temp"), item("reports", { atLeast: true })])).toBe(true);
+    expect(isMinimum([item("temp"), item("npm", { bytes: null })])).toBe(true);
   });
 
   it("never selects the trash with the rest and keeps a blocked choice", () => {

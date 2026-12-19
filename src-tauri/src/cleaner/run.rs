@@ -34,6 +34,8 @@ pub struct Item {
     pub group: Group,
     /// None when only an admin or the tool itself can tell.
     pub bytes: Option<u64>,
+    /// Only an admin can see all of it, so it is at least `bytes`.
+    pub at_least: bool,
     pub admin: bool,
     pub select_all: bool,
     pub state: State,
@@ -66,6 +68,13 @@ impl Outcome {
     pub fn unchanged(id: &str, status: Status, detail: Option<String>) -> Self {
         Self { id: id.into(), status, freed: Some(0), deleted: 0, skipped: 0, detail }
     }
+}
+
+/// The size to show, and whether it is only a minimum. What an ordinary user cannot read
+/// counts for admin targets alone: the others are cleaned without admin rights.
+fn known_size(admin: bool, m: &Measure) -> (Option<u64>, bool) {
+    let more = admin && m.partial;
+    if m.bytes == 0 && (m.unreadable || more) { (None, false) } else { (Some(m.bytes), more) }
 }
 
 type Env = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
@@ -104,17 +113,17 @@ impl Cleaner {
     }
 
     fn item(&self, t: &Target, apps: &HashSet<String>) -> Option<Item> {
-        let bytes = match t.action {
+        let (bytes, at_least) = match t.action {
             Action::Command { program, .. } => {
                 program::find(self.os, program, t.admin, &self.env)?;
-                self.measured(t)
+                self.size(t)
             }
-            Action::RecycleBin => platform::recycle_bin().map(|m| m.bytes),
+            Action::RecycleBin => (platform::recycle_bin().map(|m| m.bytes), false),
             Action::Contents { .. } | Action::File => {
                 if !self.exists(t) {
                     return None;
                 }
-                self.measured(t)
+                self.size(t)
             }
         };
         let state = if bytes == Some(0) {
@@ -124,19 +133,22 @@ impl Cleaner {
         } else {
             State::Ready
         };
-        Some(Item { id: t.id, group: t.group, bytes, admin: t.admin, select_all: t.select_all, state })
+        Some(Item { id: t.id, group: t.group, bytes, at_least, admin: t.admin, select_all: t.select_all, state })
     }
 
     fn exists(&self, t: &Target) -> bool {
         !super::allowed_paths(&self.guard, self.os, t, &self.env).0.is_empty()
     }
 
-    fn measured(&self, t: &Target) -> Option<u64> {
+    fn size(&self, t: &Target) -> (Option<u64>, bool) {
         if t.locations().is_empty() {
-            return None;
+            return (None, false);
         }
-        let Measure { bytes, unreadable, .. } = measure_target(&self.guard, self.os, t, &self.env).measure;
-        (bytes > 0 || !unreadable).then_some(bytes)
+        known_size(t.admin, &measure_target(&self.guard, self.os, t, &self.env).measure)
+    }
+
+    fn measured(&self, t: &Target) -> Option<u64> {
+        self.size(t).0
     }
 
     /// Split ids into those for this process and those that need admin rights.
@@ -322,6 +334,21 @@ mod tests {
         let all = ids(&["app", "tools", "trash", "machine", "empty", "from-an-old-version"]);
         assert_eq!(cleaner.scheduled(Some(&all)), ids(&["app", "tools"]), "a chosen trash stays out too");
         assert_eq!(cleaner.scheduled(Some(&[])), ids(&[]));
+    }
+
+    #[test]
+    fn a_size_is_a_minimum_when_only_an_admin_can_read_all() {
+        let m = |bytes, unreadable, partial| Measure { bytes, files: 1, unreadable, partial };
+        assert_eq!(known_size(true, &m(795, false, true)), (Some(795), true));
+        assert_eq!(known_size(true, &m(795, false, false)), (Some(795), false));
+        // Nothing seen but something closed: not "already clean".
+        assert_eq!(known_size(true, &m(0, false, true)), (None, false));
+        assert_eq!(known_size(true, &m(0, true, true)), (None, false));
+        assert_eq!(known_size(true, &m(0, false, false)), (Some(0), false));
+        // Without admin rights a closed folder stays closed while cleaning too.
+        assert_eq!(known_size(false, &m(795, false, true)), (Some(795), false));
+        assert_eq!(known_size(false, &m(0, false, true)), (Some(0), false));
+        assert_eq!(known_size(false, &m(0, true, true)), (None, false));
     }
 
     #[test]

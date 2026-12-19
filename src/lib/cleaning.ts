@@ -132,3 +132,6 @@ export function toggleAll(items: CleanItem[], choice: ReadonlySet<string>, on: b
 }
 
 export const totalBytes = (items: CleanItem[]) => items.reduce((sum, i) => sum + (i.bytes ?? 0), 0);
+
+/** Cleaning may free more than `totalBytes` says. */
+export const isMinimum = (items: CleanItem[]) => items.some((i) => i.atLeast || i.bytes === null);
