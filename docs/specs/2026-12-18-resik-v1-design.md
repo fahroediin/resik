@@ -170,7 +170,7 @@ Navigasi kiri, enam halaman. Urutan menu = urutan prioritas pengguna. Tabel di 6
 - Linux: TRIM (`fstrim --all`, admin), status `fstrim.timer`, info swap.
 
 ### 6.7 Jadwal dan Pengaturan (kaki navigasi)
-- Bersih otomatis: mati (default) / mingguan / bulanan, hari dan jam; memakai target yang dicentang di Pembersih, tanpa Trash/Recycle Bin.
+- Bersih otomatis: mati (default) / mingguan / bulanan, hari dan jam; memakai target yang dicentang di Pembersih, tanpa Trash/Recycle Bin dan tanpa target yang butuh admin.
 - Pindai otomatis: mati (default) / harian / mingguan, jam. Di macOS/Linux hanya tersedia bila ClamAV terpasang, memindai folder Downloads.
 - Notifikasi sistem setelah tugas terjadwal. Ancaman ditemukan selalu dinotifikasi.
 - Bahasa: Indonesia (default bila sistem berbahasa Indonesia) / English.
@@ -236,10 +236,14 @@ Navigasi kiri, enam halaman. Urutan menu = urutan prioritas pengguna. Tabel di 6
 - Uninstall: Windows lewat uninstaller (hapus tugas `\Resik\*`); macOS/Linux: halaman Pengaturan punya tombol "Hapus jadwal dan data Resik" yang dijalankan sebelum menghapus aplikasi, dan README menjelaskan langkahnya.
 
 ### 7.5 Tugas terjadwal
-- Windows: `schtasks` di folder `\Resik\`; tugas yang menyentuh target Admin dibuat dengan "Run with highest privileges" (satu kali UAC saat menyimpan jadwal).
+- Tugas terjadwal tidak pernah punya hak admin, di OS mana pun. Resik terpasang di folder yang bisa ditulis pengguna, jadi tugas ber-hak admin akan memberi hak itu tanpa dialog izin kepada program apa pun yang mengganti berkasnya. Target admin dibersihkan lewat tombol di Pembersih.
+- Windows: `schtasks /Create /XML` di folder `\Resik\` (`Clean`, `Scan`), hak terbatas, hanya saat pengguna masuk, juga saat memakai baterai, menyusul bila terlewat, paling lama 4 jam.
 - macOS: LaunchAgent `io.github.fahroediin.resik.clean.plist` / `.scan.plist` dengan `StartCalendarInterval`, dimuat lewat `launchctl bootstrap gui/<uid>`. Hanya target tanpa admin.
 - Linux: `resik-clean.service` + `.timer` dan `resik-scan.*` di systemd user, diaktifkan lewat `systemctl --user enable --now`. Hanya target tanpa admin.
-- Notifikasi dari mode tanpa jendela memakai mekanisme notifikasi OS tanpa membuat webview.
+- Notifikasi dari mode tanpa jendela memakai mekanisme notifikasi OS tanpa membuat webview: toast WinRT (nama aplikasi dicatat di `HKCU\Software\Classes\AppUserModelId`), `osascript` di macOS, D-Bus di Linux.
+- Jadwal yang hilang dari penjadwal OS, dimatikan di sana, atau menunjuk ke salinan Resik lain ditandai di halaman Jadwal dengan tombol "Pasang lagi". Tugas yang tertinggal padahal jadwalnya mati tidak mengerjakan apa pun dan menghapus dirinya.
+- macOS: jadwal tidak tersedia selama aplikasi dibuka dari `.dmg` atau lokasi sementara; pengguna diminta memindahkannya ke Applications.
+- Hapus jadwal dan data: hanya berkas bernama milik Resik; berkas lain di folder itu dan folder yang belum kosong dibiarkan.
 
 ## 8. Rilis dan distribusi
 

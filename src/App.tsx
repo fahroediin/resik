@@ -1,4 +1,4 @@
-import { CircleAlert, Hammer } from "lucide-react";
+import { CircleAlert } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import "./App.css";
 import { Button } from "./components/Button";
@@ -8,6 +8,7 @@ import { Status } from "./components/Status";
 import { api, type AppInfo, type Details, type Settings } from "./lib/api";
 import { pushHistory } from "./lib/history";
 import { LangContext, resolveLang, translate, type Key, type Values } from "./lib/i18n";
+import { DEFAULT_SCHEDULE } from "./lib/schedule";
 import { shortcut } from "./lib/shortcuts";
 import { applyTheme } from "./lib/theme";
 import { useAnalysis } from "./lib/useAnalysis";
@@ -20,6 +21,7 @@ import { FOOT, MAIN, type NavItem, type Page } from "./pages/nav";
 import { OptimizePage } from "./pages/OptimizePage";
 import { Overview, type Live } from "./pages/Overview";
 import { Processes } from "./pages/Processes";
+import { SchedulePage } from "./pages/SchedulePage";
 import { SettingsPage } from "./pages/SettingsPage";
 import { VirusPage } from "./pages/VirusPage";
 
@@ -31,7 +33,7 @@ const NO_DETAILS: Details = {
 export default function App() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [failed, setFailed] = useState(false);
-  const [settings, setSettings] = useState<Settings>({ language: null, theme: "system", cleanTargets: null });
+  const [settings, setSettings] = useState<Settings>({ language: null, theme: "system", cleanTargets: null, schedule: DEFAULT_SCHEDULE });
   const [saveFailed, setSaveFailed] = useState(false);
   const [error, setError] = useState<Key | null>(null);
   const [page, setPage] = useState<Page>("overview");
@@ -182,7 +184,15 @@ export default function App() {
             />
           ) : page === "optimize" ? (
             <OptimizePage info={info} optimizing={optimizing} stamp={stamp} onError={setError} />
-          ) : page === "settings" ? (
+          ) : page === "schedule" ? (
+            <SchedulePage
+              info={info}
+              schedule={settings.schedule}
+              stamp={stamp}
+              onSaved={(schedule) => setSettings((old) => ({ ...old, schedule }))}
+              onError={setError}
+            />
+          ) : (
             <SettingsPage
               version={info.version}
               settings={settings}
@@ -190,8 +200,6 @@ export default function App() {
               onChange={change}
               onError={setError}
             />
-          ) : (
-            <PageState icon={Hammer} title={t("notReady", { page: t(page) })} hint={t("notReadyHint")} />
           )}
         </main>
         {error && (

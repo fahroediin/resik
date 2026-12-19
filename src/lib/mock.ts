@@ -1,5 +1,6 @@
 /** Sample data for layout work in a browser: ?os=linux, ?case=bad or ?case=empty; ?virus=passive and so on. */
-import type { AnalysisReport, Api, Capabilities, CleanItem, Details, ProcessRow, Settings, StartupItem, Threat, Virus } from "./api";
+import type { AnalysisReport, Api, Capabilities, CleanItem, Details, ProcessRow, Schedule, ScheduleStatus, Settings, StartupItem, Threat, Virus } from "./api";
+import { DEFAULT_SCHEDULE } from "./schedule";
 
 const params = new URLSearchParams(location.search);
 const os = (params.get("os") ?? "windows") as Capabilities["os"];
@@ -8,7 +9,32 @@ const GB = 1024 ** 3;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
 
-let settings: Settings = { language: null, theme: "system", cleanTargets: null };
+/** ?schedule=on, ?schedule=broken, ?schedule=no-systemd or ?schedule=move-app */
+const scheduleCase = params.get("schedule");
+function mockSchedule(): Schedule {
+  if (scheduleCase !== "on" && scheduleCase !== "broken") return DEFAULT_SCHEDULE;
+  return {
+    clean: { every: "monthly", day: 28, hour: 12 },
+    scan: { every: "weekly", day: 7, hour: 20 },
+    notify: true,
+    language: "id",
+  };
+}
+function scheduleStatus(schedule: Schedule): ScheduleStatus {
+  const task = (name: "clean" | "scan"): ScheduleStatus["clean"] => ({
+    broken: scheduleCase === "broken" && schedule[name].every !== "off" && !repaired,
+    next: schedule[name].every === "off" ? null : "2026-12-27T12:00:00",
+    last:
+      scenario === "empty" || !scheduleCase
+        ? null
+        : { time: daysAgo(6), ok: scenario !== "bad", freed: name === "clean" ? 1.2 * GB : null, threats: name === "scan" ? 0 : null },
+  });
+  const blocked = scheduleCase === "no-systemd" || scheduleCase === "move-app" ? scheduleCase : null;
+  return { blocked, canScan: os === "windows" || virusState === "installed", clean: task("clean"), scan: task("scan") };
+}
+let repaired = false;
+
+let settings: Settings = { language: null, theme: "system", cleanTargets: null, schedule: mockSchedule() };
 let tick = 0;
 
 const defender = { realTime: true, definitionAgeDays: 0, lastScan: daysAgo(1) };
@@ -317,6 +343,21 @@ export const mock: Api = {
   updateDefinitions: async () => {
     await wait(1500);
     return scenario === "bad" ? { status: "failed", detail: "mock" } : { status: "done", result: null };
+  },
+  scheduleStatus: async () => {
+    await wait(300);
+    return scheduleStatus(settings.schedule);
+  },
+  setSchedule: async (schedule) => {
+    await wait(300);
+    if (params.get("save") === "failed") throw new Error("mock");
+    settings = { ...settings, schedule };
+    repaired = true;
+    return scheduleStatus(schedule);
+  },
+  openLogs: async () => {},
+  removeEverything: async () => {
+    throw new Error("mock");
   },
   offlineScan: async () => ({ status: "cancelled" }),
   openWindowsSecurity: async () => {

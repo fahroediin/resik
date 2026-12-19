@@ -13,11 +13,36 @@ export type Capabilities = {
   startupToggle: boolean;
 };
 export type AppInfo = { version: string; admin: boolean; capabilities: Capabilities };
+export type Every = "off" | "daily" | "weekly" | "monthly";
+/** Weekly: day 1 = Monday to 7 = Sunday. Monthly: day 1 to 28. */
+export type Plan = { every: Every; day: number; hour: number };
+export type Schedule = {
+  clean: Plan;
+  scan: Plan;
+  /** Found threats are always told. */
+  notify: boolean;
+  /** For notifications while the language setting follows the system. */
+  language: Lang;
+};
+export type ScheduleLast = { time: string; ok: boolean; freed: number | null; threats: number | null };
+export type ScheduleTask = {
+  /** Switched on here, but missing in the scheduler of the OS. */
+  broken: boolean;
+  next: string | null;
+  last: ScheduleLast | null;
+};
+export type ScheduleStatus = {
+  blocked: "no-systemd" | "move-app" | null;
+  canScan: boolean;
+  clean: ScheduleTask;
+  scan: ScheduleTask;
+};
 export type Settings = {
   language: Lang | null;
   theme: ThemeSetting;
   /** Ids ticked on the cleaner page; null = the default choice. */
   cleanTargets: string[] | null;
+  schedule: Schedule;
 };
 export type Disk = { name: string; mount: string; total: number; free: number; system: boolean };
 export type Sample = {
@@ -216,6 +241,12 @@ const tauri = {
   optimize: (action: OptimizeAction) => invoke<Answer<Optimized>>("optimize", { action }),
   onOptimize: (handler: (progress: OptimizeProgress) => void): (() => void) => subscribe("optimize", handler),
   openSystemProtection: () => invoke<void>("open_system_protection"),
+  scheduleStatus: () => invoke<ScheduleStatus>("schedule_status"),
+  /** Also saves the schedule in the settings. */
+  setSchedule: (schedule: Schedule) => invoke<ScheduleStatus>("set_schedule", { schedule }),
+  openLogs: () => invoke<void>("open_logs"),
+  /** Takes out the schedules and Resik's own files, then closes the app. */
+  removeEverything: () => invoke<void>("remove_everything"),
   /** Shows the item in the file manager. */
   reveal: (path: string) => revealItemInDir(path),
   /** Title bar and form controls follow the chosen theme. */
