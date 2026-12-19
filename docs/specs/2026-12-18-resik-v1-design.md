@@ -78,7 +78,7 @@ Versi ini adalah rilis pertama, **1.0.0**, untuk ketiga OS sekaligus. Tidak ada 
   - Linux x64 dengan WebKitGTK 4.1: Ubuntu 22.04+, Debian 12+, Fedora 38+, Linux Mint 21+. Desktop GNOME dan KDE.
 - Anggaran RAM (proses Resik + proses webview miliknya, memori private):
   - Windows, jendela terbuka di halaman Ringkasan: target 130 MB. Hasil ukur build release 19 Desember 2026 (13 sampel selama 2 menit, jendela tampil): 144-152 MB dengan akselerasi GPU WebView2, 108-114 MB dengan `--disable-gpu`; pemakaian CPU keduanya setara dan rendah. Proses Resik sendiri 9-10 MB, sisanya WebView2. Keputusan Fahrudin 19 Desember 2026: akselerasi GPU dimatikan di Windows (`additionalBrowserArgs`), anggaran tetap 130 MB.
-  - Linux: target sama, belum tercapai. Hasil ukur 19 Desember 2026 di WSLg (build debug, render lewat CPU): 278 MB bawaan, 170 MB dengan `WEBKIT_DISABLE_COMPOSITING_MODE=1`, 165 MB dengan `WEBKIT_DISABLE_DMABUF_RENDERER=1`. Perlu diukur ulang dengan build release di Linux ber-GPU sebelum salah satunya dipakai.
+  - Linux: target sama, belum tercapai. Hasil ukur 19 Desember 2026 di WSLg (build release, tanpa GPU): 286 MB bawaan, 154 MB dengan `WEBKIT_DISABLE_DMABUF_RENDERER=1`, pemakaian CPU juga lebih rendah. Resik memasang setelan itu sendiri, kecuali pengguna sudah mengisinya. Sekitar 70 MB dari sisanya adalah proses Resik (GTK), 75 MB WebKit. Belum diukur di Linux ber-GPU.
   - macOS: belum diukur karena tidak ada Mac.
   - Jendela diminimalkan: pembaruan data berhenti, CPU mendekati 0%.
   - Mode tugas terjadwal (tanpa jendela): paling banyak 20 MB, tidak membuat webview.
@@ -323,7 +323,7 @@ Kontras dihitung dengan rumus WCAG 2.x.
 | `--warn` | #B45309 | #F0A04B | 5,0 : 1 / 7,7 : 1 |
 | `--danger` | #B42318 | #F07167 | 6,6 : 1 / 5,7 : 1 |
 | `--border` (pemisah) | #C9CED6 | #2E333B | dekoratif |
-| `--border-strong` (batas kontrol) | #8A929C | #6B7480 | 3,2 : 1 / 3,5 : 1 (syarat 3 : 1 komponen UI) |
+| `--border-strong` (batas kontrol) | #808893 | #6B7480 | 3,6 : 1 / 3,5 : 1 (syarat 3 : 1 komponen UI) |
 
 - Ukuran teks: 13px tabel, 14px isi, 12px keterangan (minimum), 20px judul halaman, 28px angka besar. Angka memakai `font-variant-numeric: tabular-nums`.
 - Spasi: kelipatan 4px (4, 8, 12, 16, 24, 32).

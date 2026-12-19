@@ -547,7 +547,20 @@ fn open_system_protection() -> Result<(), String> {
     tauri_plugin_opener::open_path(tool, None::<&str>).map_err(|e| e.to_string())
 }
 
+/// WebKitGTK's DMABUF renderer doubles the memory of this small UI (286 against 154 MB).
+/// A value the user set wins.
+#[cfg(target_os = "linux")]
+fn use_light_renderer() {
+    const SWITCH: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
+    if std::env::var_os(SWITCH).is_none() {
+        // SAFETY: called first in `run`, while this is the only thread.
+        unsafe { std::env::set_var(SWITCH, "1") };
+    }
+}
+
 pub fn run() {
+    #[cfg(target_os = "linux")]
+    use_light_renderer();
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
