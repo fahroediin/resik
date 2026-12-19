@@ -2,7 +2,7 @@
 
 use crate::analysis::{self, while_ticking};
 use crate::applog::{self, Trigger};
-use crate::cleaner::{self, guard::Guard};
+use crate::cleaner::run::{self as clean, Cleaner};
 use crate::cli::ElevatedAction;
 use crate::elevation::{self, Outcome, StartupSwitch};
 use crate::health::{self, Details};
@@ -70,15 +70,85 @@ fn last_cleanable() -> Option<Cleanable> {
     storage::read_json(&paths().ok()?.last_measure_file())
 }
 
-#[tauri::command(async)]
-fn measure_cleanable() -> Result<Cleanable, String> {
-    let guard = Guard::for_current_user().map_err(|e| format!("{} is not set", e.0))?;
+/// The sum for the overview: everything that "select all" covers.
+fn remember_cleanable(items: &[clean::Item]) -> Result<Cleanable, String> {
     let result = Cleanable {
-        bytes: cleaner::measure_default(&guard),
+        bytes: items.iter().filter(|i| i.select_all).filter_map(|i| i.bytes).sum(),
         finished_at: chrono::Local::now().to_rfc3339(),
     };
     storage::write_json(&paths()?.last_measure_file(), &result).map_err(|e| e.to_string())?;
     Ok(result)
+}
+
+#[tauri::command(async)]
+fn measure_cleanable() -> Result<Cleanable, String> {
+    remember_cleanable(&Cleaner::for_this_computer()?.list())
+}
+
+#[tauri::command(async)]
+fn clean_items() -> Result<Vec<clean::Item>, String> {
+    let items = Cleaner::for_this_computer()?.list();
+    let _ = remember_cleanable(&items);
+    Ok(items)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CleanReport {
+    targets: Vec<clean::Outcome>,
+    /// The admin prompt was declined, so its targets were left alone.
+    admin_cancelled: bool,
+}
+
+/// Admin targets go first, while the user is still looking at the prompt.
+#[tauri::command(async)]
+fn clean(ids: Vec<String>, app: AppHandle) -> Result<CleanReport, String> {
+    let cleaner = Cleaner::for_this_computer()?;
+    let (mut own, mut admin) = cleaner.split(&ids)?;
+    if platform::is_admin() {
+        own.append(&mut admin);
+    }
+    let tasks = app.state::<Tasks>();
+    let progress = tasks.cleaning.start().ok_or("a clean-up is already running")?;
+    // Each side counts for itself; the page sees the sum.
+    let as_admin = Progress::default();
+    let started = Instant::now();
+    let tell = || {
+        if progress.is_cancelled() {
+            as_admin.cancel();
+        }
+        let (a, b) = (progress.snapshot(), as_admin.snapshot());
+        let seconds = started.elapsed().as_secs();
+        let _ = app.emit("cleaning", json!({ "files": a.0 + b.0, "bytes": a.1 + b.1, "seconds": seconds }));
+    };
+    let report = while_ticking(Duration::from_millis(300), tell, || {
+        let mut targets = vec![];
+        let mut admin_cancelled = false;
+        if !admin.is_empty() {
+            let all = |status, detail: Option<String>| {
+                admin.iter().map(|id| clean::Outcome::unchanged(id, status, detail.clone())).collect()
+            };
+            targets = match as_admin_with::<Vec<clean::Outcome>>(ElevatedAction::Clean, json!(admin), &as_admin) {
+                Answer::Done { result } => result,
+                Answer::Failed { detail } => all(clean::Status::Failed, Some(detail)),
+                Answer::Cancelled | Answer::Denied => {
+                    admin_cancelled = true;
+                    all(clean::Status::Cancelled, None)
+                }
+            };
+        }
+        // The ids were checked by split, so this cannot fail any more.
+        targets.extend(cleaner.run(&own, &progress).unwrap_or_default());
+        CleanReport { targets, admin_cancelled }
+    });
+    tasks.cleaning.finish();
+    log("clean", json!(report));
+    Ok(report)
+}
+
+#[tauri::command]
+fn cancel_clean(tasks: State<Tasks>) {
+    tasks.cleaning.stop();
 }
 
 fn is_seen(window: &WebviewWindow) -> bool {
@@ -212,11 +282,17 @@ fn open_mac_settings(page: MacSettings) -> Result<(), String> {
     tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string())
 }
 
-/// The running disk analysis, so that it can be stopped. One at a time.
+/// A long action that can be stopped. One at a time.
 #[derive(Default)]
-struct Analysis(Mutex<Option<Arc<Progress>>>);
+struct Task(Mutex<Option<Arc<Progress>>>);
 
-impl Analysis {
+#[derive(Default)]
+struct Tasks {
+    analysis: Task,
+    cleaning: Task,
+}
+
+impl Task {
     fn start(&self) -> Option<Arc<Progress>> {
         let mut slot = self.0.lock().unwrap();
         if slot.is_some() {
@@ -236,8 +312,8 @@ impl Analysis {
 
 #[tauri::command(async)]
 fn analyze(mount: String, admin: bool, app: AppHandle) -> Answer<analysis::Report> {
-    let state = app.state::<Analysis>();
-    let Some(progress) = state.start() else {
+    let tasks = app.state::<Tasks>();
+    let Some(progress) = tasks.analysis.start() else {
         return Answer::Failed { detail: "an analysis is already running".into() };
     };
     let started = Instant::now();
@@ -257,7 +333,7 @@ fn analyze(mount: String, admin: bool, app: AppHandle) -> Answer<analysis::Repor
             }
         }
     });
-    state.finish();
+    tasks.analysis.finish();
     let answer = if progress.is_cancelled() { Answer::Cancelled } else { answer };
 
     let outcome = match &answer {
@@ -275,8 +351,8 @@ fn analyze(mount: String, admin: bool, app: AppHandle) -> Answer<analysis::Repor
 }
 
 #[tauri::command]
-fn cancel_analysis(state: State<Analysis>) {
-    state.stop();
+fn cancel_analysis(tasks: State<Tasks>) {
+    tasks.analysis.stop();
 }
 
 #[tauri::command]
@@ -294,6 +370,9 @@ pub fn run() {
             system_details,
             last_cleanable,
             measure_cleanable,
+            clean_items,
+            clean,
+            cancel_clean,
             watch_processes,
             end_processes,
             startup_items,
@@ -304,7 +383,7 @@ pub fn run() {
             last_analysis
         ])
         .manage(WatchProcesses::default())
-        .manage(Analysis::default())
+        .manage(Tasks::default())
         .setup(|app| {
             let handle = app.handle().clone();
             std::thread::spawn(move || feed(handle));
@@ -313,9 +392,12 @@ pub fn run() {
         .build(tauri::generate_context!())
         .expect("error while starting Resik")
         .run(|app, event| {
-            // An elevated analysis would go on alone; give its stop signal time to be written.
-            if matches!(event, RunEvent::Exit) && app.state::<Analysis>().stop() {
-                std::thread::sleep(Duration::from_millis(500));
+            // Elevated work would go on alone; give its stop signal time to be written.
+            if matches!(event, RunEvent::Exit) {
+                let tasks = app.state::<Tasks>();
+                if tasks.analysis.stop() | tasks.cleaning.stop() {
+                    std::thread::sleep(Duration::from_millis(800));
+                }
             }
         });
 }

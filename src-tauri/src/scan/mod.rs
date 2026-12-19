@@ -58,6 +58,11 @@ impl Progress {
         self.cancelled.load(Relaxed)
     }
 
+    pub fn add(&self, items: u64, bytes: u64) {
+        self.folders.fetch_add(items, Relaxed);
+        self.bytes.fetch_add(bytes, Relaxed);
+    }
+
     /// Numbers that another process counted.
     pub fn set(&self, folders: u64, bytes: u64) {
         self.folders.store(folders, Relaxed);

@@ -201,6 +201,18 @@ impl Guard {
     }
 }
 
+/// A canonical path in the spelling the lists use: without the `\\?\` prefix of
+/// Windows and with /var and /tmp as macOS users know them.
+pub fn plain(path: &str) -> String {
+    if let Some(rest) = path.strip_prefix(r"\\?\") {
+        return rest.into();
+    }
+    match path.strip_prefix("/private") {
+        Some(rest) if rest.starts_with("/var/") || rest.starts_with("/tmp/") => rest.into(),
+        _ => path.into(),
+    }
+}
+
 /// Read `user-dirs.dirs` (XDG user folders). Entries that point at the home
 /// folder itself are dropped: the home folder is protected anyway.
 pub fn parse_user_dirs(text: &str, home: &str) -> Vec<String> {

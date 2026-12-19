@@ -4,12 +4,14 @@
 
 pub mod fsops;
 pub mod guard;
+pub mod program;
+pub mod run;
 pub mod targets;
 
 use crate::paths::Os;
 use fsops::{CleanReport, FsError, Measure, Rule};
 use guard::{Guard, Refusal};
-use rayon::prelude::*;
+use crate::scan::Progress;
 use std::path::PathBuf;
 use std::time::Duration;
 use targets::{Action, Target};
@@ -41,7 +43,13 @@ fn allowed_paths(
     let mut refused = vec![];
     for loc in target.locations() {
         for path in loc.resolve(os, env) {
-            match guard.check(&path.to_string_lossy()) {
+            // Also where the path really leads, should a folder on the way be a link.
+            let real = std::fs::canonicalize(&path).map(|p| guard::plain(&p.to_string_lossy()));
+            let check = guard.check(&path.to_string_lossy()).and_then(|()| match &real {
+                Ok(real) => guard.check(real),
+                Err(_) => Ok(()),
+            });
+            match check {
                 Ok(()) => ok.push(path),
                 Err(why) => refused.push((path, why)),
             }
@@ -50,7 +58,7 @@ fn allowed_paths(
     (ok, refused)
 }
 
-/// Size of what cleaning this target would free. Command targets measure as zero.
+/// Size of what cleaning this target would free. For a command, of the folders it empties.
 pub fn measure_target(
     guard: &Guard,
     os: Os,
@@ -65,12 +73,15 @@ pub fn measure_target(
                 fsops::measure(&path, &Rule { min_age: DAY * min_age_days, name })
             }
             Action::File => fsops::measure_file(&path),
-            Action::Command { .. } => continue,
+            Action::Command { .. } | Action::RecycleBin => {
+                fsops::measure(&path, &Rule { min_age: Duration::ZERO, name: fsops::NameFilter::Any })
+            }
         };
         match result {
             Ok(m) => {
                 out.measure.bytes += m.bytes;
                 out.measure.files += m.files;
+                out.measure.unreadable |= m.unreadable;
             }
             Err(e) => out.errors.push((path, e)),
         }
@@ -78,33 +89,23 @@ pub fn measure_target(
     out
 }
 
-/// Bytes that "select all" would free. Targets are measured in parallel.
-pub fn measure_default(guard: &Guard) -> u64 {
-    let os = Os::current();
-    targets::targets(os)
-        .par_iter()
-        .filter(|t| t.select_all)
-        .map(|t| measure_target(guard, os, t, &|k| std::env::var(k).ok()).measure.bytes)
-        .sum()
-}
-
-/// Clean one folder or file target. Command targets are run elsewhere
-/// (they may need admin rights) and are skipped here.
+/// Clean one folder or file target. Commands are run by `run`.
 pub fn clean_target(
     guard: &Guard,
     os: Os,
     target: &Target,
     env: &dyn Fn(&str) -> Option<String>,
+    progress: &Progress,
 ) -> TargetClean {
     let (paths, refused) = allowed_paths(guard, os, target, env);
     let mut out = TargetClean { refused, ..Default::default() };
     for path in paths {
         let result = match target.action {
             Action::Contents { min_age_days, name } => {
-                fsops::clean(&path, &Rule { min_age: DAY * min_age_days, name })
+                fsops::clean(&path, &Rule { min_age: DAY * min_age_days, name }, progress)
             }
-            Action::File => fsops::clean_file(&path),
-            Action::Command { .. } => continue,
+            Action::File => fsops::clean_file(&path, progress),
+            Action::Command { .. } | Action::RecycleBin => continue,
         };
         match result {
             Ok(r) => out.report.add(r),
@@ -120,6 +121,23 @@ mod tests {
     use crate::paths::Os;
     use std::fs;
     use targets::{Action, Base, Group, Location, Target};
+
+    // The path looks harmless, but a link on the way leads into Documents.
+    #[test]
+    fn a_link_on_the_way_into_user_files_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().to_string_lossy().into_owned();
+        fs::create_dir_all(dir.path().join("Documents/cache")).unwrap();
+        fs::write(dir.path().join("Documents/cache/thesis.docx"), [2u8; 64]).unwrap();
+        fsops::tests::make_dir_link(&dir.path().join("Documents"), &dir.path().join("app"));
+        let env = |k: &str| matches!(k, "USERPROFILE" | "HOME").then(|| home.clone());
+        let guard = guard::Guard::build(Os::current(), &env, vec![]).unwrap();
+        const LINKED: &[Location] = &[Location { base: Base::Home, rel: &["app", "cache"] }];
+        let t = Target::test_target("linked", Group::App, LINKED, sample().action);
+        let c = clean_target(&guard, Os::current(), &t, &env, &Progress::default());
+        assert_eq!((c.report.deleted_files, c.refused.len()), (0, 1));
+        assert!(dir.path().join("Documents/cache/thesis.docx").exists());
+    }
 
     const LOCS: &[Location] = &[
         Location { base: Base::Home, rel: &["app-cache"] },
@@ -148,7 +166,7 @@ mod tests {
         assert_eq!(m.measure.bytes, 64, "only the allowed folder is measured");
         assert_eq!(m.refused.len(), 1);
 
-        let c = clean_target(&guard, Os::current(), &t, &env);
+        let c = clean_target(&guard, Os::current(), &t, &env, &Progress::default());
         assert_eq!(c.report.deleted_files, 1);
         assert_eq!(c.refused.len(), 1);
         assert!(dir.path().join("Documents/thesis.docx").exists(), "user files are never touched");

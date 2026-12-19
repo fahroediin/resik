@@ -52,6 +52,7 @@ pub enum ElevatedAction {
     EndProcesses,
     StartupSet,
     Analyze,
+    Clean,
 }
 
 impl ElevatedAction {
@@ -61,6 +62,7 @@ impl ElevatedAction {
             "end-processes" => Some(Self::EndProcesses),
             "startup-set" => Some(Self::StartupSet),
             "analyze" => Some(Self::Analyze),
+            "clean" => Some(Self::Clean),
             _ => None,
         }
     }
@@ -71,6 +73,7 @@ impl ElevatedAction {
             Self::EndProcesses => "end-processes",
             Self::StartupSet => "startup-set",
             Self::Analyze => "analyze",
+            Self::Clean => "clean",
         }
     }
 }
@@ -229,7 +232,7 @@ mod tests {
 
     #[test]
     fn every_elevated_action_parses_back_from_its_name() {
-        for action in [ElevatedAction::Noop, ElevatedAction::EndProcesses, ElevatedAction::StartupSet, ElevatedAction::Analyze] {
+        for action in [ElevatedAction::Noop, ElevatedAction::EndProcesses, ElevatedAction::StartupSet, ElevatedAction::Analyze, ElevatedAction::Clean] {
             assert_eq!(ElevatedAction::from_name(action.name()), Some(action));
         }
     }

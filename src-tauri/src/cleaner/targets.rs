@@ -5,6 +5,7 @@
 use super::fsops::NameFilter;
 use crate::paths::Os;
 use crate::platform::is_link_like;
+use serde::Serialize;
 use std::fs;
 use std::path::PathBuf;
 
@@ -18,6 +19,8 @@ pub enum Base {
     WinDir,
     ProgramData,
     ProgramFilesX86,
+    /// /var/cache, only to see how much a package manager keeps.
+    VarCache,
     XdgCache,
     XdgConfig,
     XdgData,
@@ -50,6 +53,7 @@ impl Location {
             (Os::Windows, Base::ProgramData) => get("ProgramData"),
             (Os::Windows, Base::ProgramFilesX86) => get("ProgramFiles(x86)"),
             (Os::Mac | Os::Linux, Base::Home) => get("HOME"),
+            (Os::Linux, Base::VarCache) => Some("/var/cache".into()),
             (Os::Linux, Base::XdgCache) => xdg("XDG_CACHE_HOME", ".cache"),
             (Os::Linux, Base::XdgConfig) => xdg("XDG_CONFIG_HOME", ".config"),
             (Os::Linux, Base::XdgData) => xdg("XDG_DATA_HOME", ".local/share"),
@@ -93,7 +97,8 @@ impl Location {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Group {
     System,
     Browser,
@@ -110,13 +115,16 @@ pub enum Action {
     File,
     /// Run an official tool with fixed arguments.
     Command { program: &'static str, args: &'static [&'static str] },
+    /// Windows empties its own Recycle Bin, on every drive.
+    RecycleBin,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Target {
     pub id: &'static str,
     pub group: Group,
-    locs: &'static [Location],
+    /// For a command only where its size can be read.
+    pub(super) locs: &'static [Location],
     pub action: Action,
     pub admin: bool,
     /// Process names that must not be running (browsers, apps).
@@ -131,7 +139,7 @@ impl Target {
     }
 
     #[cfg(test)]
-    pub fn test_target(id: &'static str, group: Group, locs: &'static [Location], action: Action) -> Self {
+    pub const fn test_target(id: &'static str, group: Group, locs: &'static [Location], action: Action) -> Self {
         Self { id, group, locs, action, admin: false, close_first: &[], select_all: true }
     }
 }
@@ -176,6 +184,11 @@ const fn command(id: &'static str, group: Group, program: &'static str, args: &'
         close_first: &[],
         select_all: !matches!(group, Group::Trash),
     }
+}
+
+const fn sized(mut t: Target, locs: &'static [Location]) -> Target {
+    t.locs = locs;
+    t
 }
 
 const fn admin(mut t: Target) -> Target {
@@ -304,12 +317,15 @@ const WINDOWS: &[Target] = &[
     command("pnpm", Developer, "pnpm", &["store", "prune"]),
     folder("gradle", Developer, &[loc!(Home, ".gradle", "caches")], 0, &[]),
     folder("nuget", Developer, &[loc!(LocalAppData, "NuGet", "v3-cache")], 0, &[]),
-    command(
-        "recycle-bin",
-        Trash,
-        "powershell.exe",
-        &["-NoProfile", "-NonInteractive", "-Command", "Clear-RecycleBin -Force"],
-    ),
+    Target {
+        id: "recycle-bin",
+        group: Trash,
+        locs: &[],
+        action: Action::RecycleBin,
+        admin: false,
+        close_first: &[],
+        select_all: false,
+    },
 ];
 
 const MACOS: &[Target] = &[
@@ -342,7 +358,7 @@ const MACOS: &[Target] = &[
             loc!(Home, "Library", "Application Support", "Code", "GPUCache"),
         ],
         0,
-        &["Code"],
+        &["Code", "Visual Studio Code"],
     ),
     folder(
         "slack",
@@ -370,14 +386,14 @@ const MACOS: &[Target] = &[
 
 const LINUX: &[Target] = &[
     folder("thumbnails", System, &[loc!(XdgCache, "thumbnails")], 0, &[]),
-    admin(command("apt", System, "apt-get", &["clean"])),
+    admin(sized(command("apt", System, "apt-get", &["clean"]), &[loc!(VarCache, "apt", "archives")])),
     admin(command("dnf", System, "dnf", &["clean", "packages"])),
     admin(command("journal", System, "journalctl", &["--vacuum-time=2weeks"])),
     folder("chrome", Browser, &[loc!(XdgCache, "google-chrome")], 0, &["chrome"]),
     folder("chromium", Browser, &[loc!(XdgCache, "chromium")], 0, &["chromium"]),
     folder("edge", Browser, &[loc!(XdgCache, "microsoft-edge")], 0, &["msedge"]),
     folder("brave", Browser, &[loc!(XdgCache, "BraveSoftware", "Brave-Browser")], 0, &["brave"]),
-    folder("firefox", Browser, &[loc!(XdgCache, "mozilla", "firefox", "*", "cache2")], 0, &["firefox"]),
+    folder("firefox", Browser, &[loc!(XdgCache, "mozilla", "firefox", "*", "cache2")], 0, &["firefox", "firefox-bin"]),
     folder("opera", Browser, &[loc!(XdgCache, "opera")], 0, &["opera"]),
     folder(
         "discord",
@@ -494,6 +510,16 @@ mod tests {
                         assert!(!a.contains('{') && !a.contains('$'), "templated argument {a}");
                     }
                 }
+            }
+        }
+    }
+
+    // As root nothing walks through folders that other users can change.
+    #[test]
+    fn unix_admin_targets_are_commands_only() {
+        for os in [Os::Mac, Os::Linux] {
+            for t in targets(os).iter().filter(|t| t.admin) {
+                assert!(matches!(t.action, Action::Command { .. }), "{}", t.id);
             }
         }
     }

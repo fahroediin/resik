@@ -8,6 +8,7 @@
 //! data folder, so an elevated Resik cannot be steered into writing elsewhere.
 
 use crate::analysis::{self, while_ticking};
+use crate::cleaner::run::Cleaner;
 use crate::cli::{ElevatedAction, ElevatedArgs, RequestId};
 use crate::paths::{APP_ID, Os};
 use crate::platform::{self, Launch, is_link_like};
@@ -236,6 +237,13 @@ pub fn new_request(data: &Path, action: ElevatedAction, payload: &Value) -> Resu
     Ok(id)
 }
 
+fn respond<T: Serialize>(result: Result<T, String>) -> ResponseFile {
+    match result {
+        Ok(result) => ResponseFile::Ok { result: json!(result) },
+        Err(message) => ResponseFile::Error { message },
+    }
+}
+
 fn run_action(action: ElevatedAction, payload: Value, progress: &Progress) -> ResponseFile {
     match action {
         ElevatedAction::Noop => ResponseFile::Ok { result: payload },
@@ -243,24 +251,21 @@ fn run_action(action: ElevatedAction, payload: Value, progress: &Progress) -> Re
             Ok(targets) => ResponseFile::Ok { result: json!(processes::end(&targets)) },
             Err(e) => ResponseFile::Error { message: e.to_string() },
         },
-        ElevatedAction::Analyze => {
-            let result = serde_json::from_value(payload)
+        ElevatedAction::Analyze => respond(
+            serde_json::from_value(payload)
                 .map_err(|e| e.to_string())
-                .and_then(|request| analysis::run(&request, progress));
-            match result {
-                Ok(report) => ResponseFile::Ok { result: json!(report) },
-                Err(message) => ResponseFile::Error { message },
-            }
-        }
-        ElevatedAction::StartupSet => {
-            let result = serde_json::from_value::<StartupSwitch>(payload)
+                .and_then(|request| analysis::run(&request, progress)),
+        ),
+        ElevatedAction::Clean => respond(
+            serde_json::from_value::<Vec<String>>(payload)
                 .map_err(|e| e.to_string())
-                .and_then(|s| startup::set_as_admin(&s.id, s.enabled).map_err(|e| e.to_string()));
-            match result {
-                Ok(()) => ResponseFile::Ok { result: Value::Null },
-                Err(message) => ResponseFile::Error { message },
-            }
-        }
+                .and_then(|ids| Cleaner::for_this_computer()?.run_as_admin(&ids, progress)),
+        ),
+        ElevatedAction::StartupSet => respond(
+            serde_json::from_value::<StartupSwitch>(payload)
+                .map_err(|e| e.to_string())
+                .and_then(|s| startup::set_as_admin(&s.id, s.enabled).map_err(|e| e.to_string())),
+        ),
     }
 }
 
@@ -277,7 +282,7 @@ pub fn handle_request(data: &Path, action: ElevatedAction, id: &RequestId) -> Re
     let request: RequestFile = serde_json::from_slice(&text)?;
     let response = if request.action == action.name() {
         let progress = Progress::default();
-        if action == ElevatedAction::Analyze {
+        if matches!(action, ElevatedAction::Analyze | ElevatedAction::Clean) {
             let path = progress_path(data, id);
             let mut file = OpenOptions::new().write(true).create_new(true).open(&path)?;
             give_to_data_owner(data, &path);
@@ -552,6 +557,8 @@ mod tests {
         assert!(refused(ElevatedAction::StartupSet, json!({"id": "../../x", "enabled": false})));
 
         assert!(refused(ElevatedAction::Analyze, json!({"mount": "../../etc"})));
+        assert!(refused(ElevatedAction::Clean, json!(["C:\\Users"])));
+        assert!(refused(ElevatedAction::Clean, json!(["npm"])), "not an admin target");
 
         // This test's own process is locked, whatever the request says.
         let me = processes::Watch::new().sample().into_iter().find(|p| p.pid == std::process::id()).unwrap();

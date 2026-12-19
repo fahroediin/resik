@@ -1,10 +1,12 @@
 use super::{Capabilities, DiskSpace, Launch, VirusEngine, quote_windows_arg};
+use crate::cleaner::fsops::Measure;
 use crate::processes::{End, Raw};
 use std::ffi::OsStr;
 use std::io;
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use windows_sys::Win32::Foundation::{CloseHandle, ERROR_CANCELLED, GetLastError};
+use windows_sys::Win32::Storage::FileSystem::FILE_READ_ATTRIBUTES;
 use windows_sys::Win32::System::Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject};
 use windows_sys::Win32::UI::Shell::{SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW};
 
@@ -18,12 +20,163 @@ pub fn capabilities() -> Capabilities {
     }
 }
 
+fn known_folder(id: &windows_sys::core::GUID) -> Option<String> {
+    use windows_sys::Win32::System::Com::CoTaskMemFree;
+    use windows_sys::Win32::UI::Shell::SHGetKnownFolderPath;
+    let mut raw: *mut u16 = std::ptr::null_mut();
+    // SAFETY: id is a valid GUID; on success raw is a NUL-terminated string
+    // allocated by the shell, which we free with CoTaskMemFree.
+    unsafe {
+        let hr = SHGetKnownFolderPath(id, 0, std::ptr::null_mut(), &mut raw);
+        let mut found = None;
+        if hr >= 0 && !raw.is_null() {
+            let mut len = 0;
+            while *raw.add(len) != 0 {
+                len += 1;
+            }
+            found = Some(String::from_utf16_lossy(std::slice::from_raw_parts(raw, len)));
+        }
+        if !raw.is_null() {
+            CoTaskMemFree(raw as *const _);
+        }
+        found
+    }
+}
+
+pub fn system_folder(key: &str) -> Option<String> {
+    use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramData, FOLDERID_ProgramFilesX86, FOLDERID_Windows};
+    known_folder(match key {
+        "SystemRoot" => &FOLDERID_Windows,
+        "ProgramData" => &FOLDERID_ProgramData,
+        "ProgramFiles(x86)" => &FOLDERID_ProgramFilesX86,
+        _ => return None,
+    })
+}
+
+/// Deletes through an open handle after asking Windows where that handle really
+/// is. Checking a path first is not enough for an elevated process: folders such
+/// as C:\Windows\Temp are open to every user, who could swap one for a junction
+/// between the check and the delete.
+pub struct Deleter {
+    root: PathBuf,
+}
+
+impl Deleter {
+    pub fn inside(root: &Path) -> io::Result<Self> {
+        Ok(Self { root: final_path(&open_itself(root, FILE_READ_ATTRIBUTES)?)? })
+    }
+
+    pub fn remove_file(&self, path: &Path) -> io::Result<()> {
+        self.remove(path, false)
+    }
+
+    pub fn remove_dir(&self, path: &Path) -> io::Result<()> {
+        self.remove(path, true)
+    }
+
+    fn remove(&self, path: &Path, is_dir: bool) -> io::Result<()> {
+        use std::os::windows::io::AsRawHandle;
+        use windows_sys::Win32::Foundation::{ERROR_INVALID_FUNCTION, ERROR_INVALID_PARAMETER, ERROR_NOT_SUPPORTED};
+        use windows_sys::Win32::Storage::FileSystem::{
+            DELETE, FILE_DISPOSITION_FLAG_DELETE, FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE,
+            FILE_DISPOSITION_FLAG_POSIX_SEMANTICS, FILE_DISPOSITION_INFO, FILE_DISPOSITION_INFO_EX,
+            FileDispositionInfo, FileDispositionInfoEx, SetFileInformationByHandle,
+        };
+        let file = open_itself(path, DELETE | FILE_READ_ATTRIBUTES)?;
+        let meta = file.metadata()?;
+        let real = final_path(&file)?;
+        if super::is_link_like(&meta) || meta.is_dir() != is_dir || real == self.root || !real.starts_with(&self.root) {
+            return Err(io::Error::new(io::ErrorKind::PermissionDenied, "not inside the cleaned folder"));
+        }
+        let modern = FILE_DISPOSITION_INFO_EX {
+            Flags: FILE_DISPOSITION_FLAG_DELETE
+                | FILE_DISPOSITION_FLAG_POSIX_SEMANTICS
+                | FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE,
+        };
+        let simple = FILE_DISPOSITION_INFO { DeleteFile: true as _ };
+        // SAFETY: the handle is open with DELETE access; each struct matches its class and size.
+        unsafe {
+            let size = std::mem::size_of_val(&modern) as u32;
+            if SetFileInformationByHandle(file.as_raw_handle(), FileDispositionInfoEx, (&raw const modern).cast(), size) != 0 {
+                return Ok(());
+            }
+            // FAT and some network drives know only the simple form.
+            if !matches!(GetLastError(), ERROR_INVALID_PARAMETER | ERROR_INVALID_FUNCTION | ERROR_NOT_SUPPORTED) {
+                return Err(io::Error::last_os_error());
+            }
+            let size = std::mem::size_of_val(&simple) as u32;
+            if SetFileInformationByHandle(file.as_raw_handle(), FileDispositionInfo, (&raw const simple).cast(), size) != 0 {
+                return Ok(());
+            }
+        }
+        Err(io::Error::last_os_error())
+    }
+}
+
+/// The entry itself, folders included; a link at the end is not followed.
+fn open_itself(path: &Path, access: u32) -> io::Result<std::fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows_sys::Win32::Storage::FileSystem::{FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT};
+    std::fs::OpenOptions::new()
+        .access_mode(access)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
+}
+
+fn final_path(file: &std::fs::File) -> io::Result<PathBuf> {
+    use std::os::windows::ffi::OsStringExt;
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Storage::FileSystem::GetFinalPathNameByHandleW;
+    let mut buffer = vec![0u16; 512];
+    loop {
+        // SAFETY: the handle is open and the buffer is writable for the length passed.
+        let length =
+            unsafe { GetFinalPathNameByHandleW(file.as_raw_handle(), buffer.as_mut_ptr(), buffer.len() as u32, 0) } as usize;
+        if length == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        if length < buffer.len() {
+            return Ok(std::ffi::OsString::from_wide(&buffer[..length]).into());
+        }
+        buffer = vec![0; length + 1];
+    }
+}
+
+pub fn recycle_bin() -> Option<Measure> {
+    use windows_sys::Win32::UI::Shell::{SHQUERYRBINFO, SHQueryRecycleBinW};
+    // SAFETY: a plain C struct with its size set; no path means every drive.
+    unsafe {
+        let mut info: SHQUERYRBINFO = std::mem::zeroed();
+        info.cbSize = std::mem::size_of::<SHQUERYRBINFO>() as u32;
+        (SHQueryRecycleBinW(std::ptr::null(), &mut info) >= 0).then_some(Measure {
+            bytes: info.i64Size as u64,
+            files: info.i64NumItems as u64,
+            unreadable: false,
+        })
+    }
+}
+
+pub fn empty_recycle_bin() -> io::Result<()> {
+    use windows_sys::Win32::UI::Shell::{SHERB_NOCONFIRMATION, SHERB_NOPROGRESSUI, SHERB_NOSOUND, SHEmptyRecycleBinW};
+    if recycle_bin().is_some_and(|m| m.files == 0) {
+        return Ok(()); // Windows calls an empty bin an error
+    }
+    // SAFETY: no window and no path are both allowed. Resik has asked already.
+    let hr = unsafe {
+        SHEmptyRecycleBinW(
+            std::ptr::null_mut(),
+            std::ptr::null(),
+            SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND,
+        )
+    };
+    if hr >= 0 { Ok(()) } else { Err(io::Error::from_raw_os_error(hr)) }
+}
+
 /// Known folders, so a Documents folder moved to OneDrive or another drive is still protected.
 pub fn user_folders() -> Vec<String> {
-    use windows_sys::Win32::System::Com::CoTaskMemFree;
     use windows_sys::Win32::UI::Shell::{
         FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_Downloads, FOLDERID_Music, FOLDERID_Pictures,
-        FOLDERID_Videos, SHGetKnownFolderPath,
+        FOLDERID_Videos,
     };
     let ids = [
         FOLDERID_Documents,
@@ -33,26 +186,7 @@ pub fn user_folders() -> Vec<String> {
         FOLDERID_Videos,
         FOLDERID_Music,
     ];
-    let mut out = vec![];
-    for id in ids {
-        let mut raw: *mut u16 = std::ptr::null_mut();
-        // SAFETY: id is a valid GUID; on success raw is a NUL-terminated string
-        // allocated by the shell, which we free with CoTaskMemFree.
-        unsafe {
-            let hr = SHGetKnownFolderPath(&id, 0, std::ptr::null_mut(), &mut raw);
-            if hr >= 0 && !raw.is_null() {
-                let mut len = 0;
-                while *raw.add(len) != 0 {
-                    len += 1;
-                }
-                out.push(String::from_utf16_lossy(std::slice::from_raw_parts(raw, len)));
-            }
-            if !raw.is_null() {
-                CoTaskMemFree(raw as *const _);
-            }
-        }
-    }
-    out
+    ids.iter().filter_map(known_folder).collect()
 }
 
 pub fn elevation_exe() -> io::Result<PathBuf> {

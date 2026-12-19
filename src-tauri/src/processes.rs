@@ -91,7 +91,7 @@ fn locked_names(os: Os) -> &'static [&'static str] {
 }
 
 /// Lower case and without `.exe`, so one spelling covers all of them.
-fn plain_name(name: &str) -> String {
+pub fn plain_name(name: &str) -> String {
     let name = name.to_lowercase();
     name.strip_suffix(".exe").map(String::from).unwrap_or(name)
 }

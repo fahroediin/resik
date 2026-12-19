@@ -2,7 +2,7 @@
 //! Exit codes: 0 ok, 1 failed, 3 cancelled by the user.
 
 use crate::applog::{self, Trigger};
-use crate::cleaner::{self, guard::Guard, targets::{self, Action}};
+use crate::cleaner::run::Cleaner;
 use crate::paths::Os;
 use crate::cli::{ElevatedAction, Job};
 use crate::elevation::{self, Outcome};
@@ -31,38 +31,18 @@ fn probe(job: Job) -> Option<i32> {
 }
 
 fn print_measure() -> i32 {
-    let Ok(guard) = Guard::for_current_user() else {
+    let Ok(cleaner) = Cleaner::for_this_computer() else {
         return 1;
     };
-    let os = Os::current();
-    let env = |k: &str| std::env::var(k).ok();
+    let mb = |bytes: u64| bytes as f64 / 1_048_576.0;
     let mut total = 0u64;
-    println!("{:<24} {:>10} {:>9}  note", "target", "MB", "files");
-    for t in targets::targets(os) {
-        let m = cleaner::measure_target(&guard, os, t, &env);
-        total += m.measure.bytes;
-        let mut note = vec![];
-        if matches!(t.action, Action::Command { .. }) {
-            note.push("command, not measured".to_string());
-        }
-        if t.admin {
-            note.push("admin".into());
-        }
-        if !m.refused.is_empty() {
-            note.push(format!("{} path(s) refused by guard", m.refused.len()));
-        }
-        if !m.errors.is_empty() {
-            note.push(format!("{} error(s)", m.errors.len()));
-        }
-        println!(
-            "{:<24} {:>10.1} {:>9}  {}",
-            t.id,
-            m.measure.bytes as f64 / 1_048_576.0,
-            m.measure.files,
-            note.join(", ")
-        );
+    println!("{:<24} {:>10}  state", "target", "MB");
+    for item in cleaner.list() {
+        total += item.bytes.unwrap_or(0);
+        let size = item.bytes.map_or("?".into(), |b| format!("{:.1}", mb(b)));
+        println!("{:<24} {size:>10}  {:?}{}", item.id, item.state, if item.admin { ", admin" } else { "" });
     }
-    println!("{:<24} {:>10.1}", "TOTAL", total as f64 / 1_048_576.0);
+    println!("{:<24} {:>10.1}", "TOTAL", mb(total));
     0
 }
 

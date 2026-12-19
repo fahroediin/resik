@@ -1,6 +1,7 @@
 //! Platform layer (design 7.1). Everything that differs per OS lives behind
 //! this module; the rest of the app asks `capabilities()` instead of guessing.
 
+use crate::cleaner::fsops::Measure;
 use crate::processes::{End, Raw};
 use serde::{Deserialize, Serialize};
 use std::io;
@@ -77,6 +78,55 @@ pub fn is_link_like(meta: &std::fs::Metadata) -> bool {
 /// the OS lets users move them. The cleaner's guard never touches these.
 pub fn user_folders() -> Vec<String> {
     imp::user_folders()
+}
+
+/// Environment variables, except that Windows itself is asked for its system
+/// folders: a normal user can set those variables for an elevated process too.
+pub fn env(key: &str) -> Option<String> {
+    #[cfg(windows)]
+    if matches!(key, "SystemRoot" | "ProgramData" | "ProgramFiles(x86)") {
+        return imp::system_folder(key);
+    }
+    std::env::var(key).ok()
+}
+
+/// Deletes only what really lies inside one folder.
+#[cfg(windows)]
+pub use imp::Deleter;
+
+/// Elevated clean-ups on Unix only run official tools, so no one else can
+/// change a folder between the check and the delete here.
+#[cfg(unix)]
+pub struct Deleter;
+
+#[cfg(unix)]
+impl Deleter {
+    pub fn inside(_root: &Path) -> io::Result<Self> {
+        Ok(Self)
+    }
+
+    pub fn remove_file(&self, path: &Path) -> io::Result<()> {
+        std::fs::remove_file(path)
+    }
+
+    pub fn remove_dir(&self, path: &Path) -> io::Result<()> {
+        std::fs::remove_dir(path)
+    }
+}
+
+/// What the Windows Recycle Bin holds; elsewhere the trash is a normal folder.
+pub fn recycle_bin() -> Option<Measure> {
+    #[cfg(windows)]
+    return imp::recycle_bin();
+    #[cfg(not(windows))]
+    None
+}
+
+pub fn empty_recycle_bin() -> io::Result<()> {
+    #[cfg(windows)]
+    return imp::empty_recycle_bin();
+    #[cfg(not(windows))]
+    Err(io::Error::from(io::ErrorKind::Unsupported))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

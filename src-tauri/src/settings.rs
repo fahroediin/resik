@@ -29,6 +29,8 @@ pub struct Settings {
     /// None = follow the system language.
     pub language: Option<Lang>,
     pub theme: Theme,
+    /// Ids ticked on the cleaner page; None = the default choice.
+    pub clean_targets: Option<Vec<String>>,
 }
 
 pub fn load(path: &Path) -> Settings {
@@ -66,7 +68,7 @@ mod tests {
     fn save_then_load_round_trips() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("nested").join("settings.json");
-        let s = Settings { language: Some(Lang::En), theme: Theme::Dark };
+        let s = Settings { language: Some(Lang::En), theme: Theme::Dark, clean_targets: Some(vec!["npm".into()]) };
         save(&file, &s).unwrap();
         assert_eq!(load(&file), s);
         let leftovers: Vec<_> = fs::read_dir(file.parent().unwrap()).unwrap().collect();

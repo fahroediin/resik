@@ -2,9 +2,12 @@
 //! - links, junctions and mount points are never followed and never removed;
 //! - the target folder itself is never removed, only what is inside;
 //! - a subfolder is removed only when this clean emptied it;
-//! - files that are locked or not permitted are skipped and counted.
+//! - files that are locked or not permitted are skipped and counted;
+//! - on Windows a file is deleted through a handle whose real location was checked,
+//!   so swapping a folder for a junction half-way leads nowhere (see `Deleter`).
 
-use crate::platform::is_link_like;
+use crate::platform::{self, Deleter, is_link_like};
+use crate::scan::Progress;
 use std::fs::{self, Metadata};
 use std::io;
 use std::path::Path;
@@ -36,6 +39,8 @@ pub struct Rule {
 pub struct Measure {
     pub bytes: u64,
     pub files: u64,
+    /// The folder itself may not be listed, usually for lack of admin rights.
+    pub unreadable: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -83,16 +88,17 @@ fn device(_meta: &Metadata) -> u64 {
     0
 }
 
-struct Walk {
+struct Walk<'a> {
     rule: Rule,
     now: SystemTime,
-    delete: bool,
+    /// None while measuring.
+    delete: Option<(Deleter, &'a Progress)>,
     dev: u64,
     measure: Measure,
     report: CleanReport,
 }
 
-impl Walk {
+impl Walk<'_> {
     fn eligible(&self, name: &str, meta: &Metadata) -> bool {
         if !self.rule.name.matches(name) {
             return false;
@@ -114,6 +120,9 @@ impl Walk {
         };
         let mut deleted_any = false;
         for entry in entries.flatten() {
+            if self.delete.as_ref().is_some_and(|(_, progress)| progress.is_cancelled()) {
+                return deleted_any;
+            }
             let path = entry.path();
             let Ok(meta) = fs::symlink_metadata(&path) else {
                 self.report.skipped_files += 1;
@@ -131,8 +140,8 @@ impl Walk {
                 if self.visit(&path) {
                     deleted_any = true;
                     let empty = fs::read_dir(&path).map(|mut d| d.next().is_none()).unwrap_or(false);
-                    if self.delete && empty {
-                        let _ = fs::remove_dir(&path);
+                    if let (Some((deleter, _)), true) = (&self.delete, empty) {
+                        let _ = deleter.remove_dir(&path);
                     }
                 }
                 continue;
@@ -141,13 +150,14 @@ impl Walk {
             if !self.eligible(&name.to_string_lossy(), &meta) {
                 continue;
             }
-            if !self.delete {
+            let Some((deleter, progress)) = &self.delete else {
                 self.measure.bytes += meta.len();
                 self.measure.files += 1;
                 continue;
-            }
-            match fs::remove_file(&path) {
+            };
+            match deleter.remove_file(&path) {
                 Ok(()) => {
+                    progress.add(1, meta.len());
                     self.report.freed_bytes += meta.len();
                     self.report.deleted_files += 1;
                     deleted_any = true;
@@ -170,7 +180,12 @@ fn open_dir(dir: &Path) -> Result<Option<Metadata>, FsError> {
     }
 }
 
-fn walk(dir: &Path, rule: &Rule, delete: bool) -> Result<Walk, FsError> {
+fn walk<'a>(dir: &Path, rule: &Rule, delete: Option<&'a Progress>) -> Result<Walk<'a>, FsError> {
+    let found = open_dir(dir)?;
+    let delete = match (delete, &found) {
+        (Some(progress), Some(_)) => Some((Deleter::inside(dir)?, progress)),
+        _ => None,
+    };
     let mut w = Walk {
         rule: *rule,
         now: SystemTime::now(),
@@ -179,19 +194,20 @@ fn walk(dir: &Path, rule: &Rule, delete: bool) -> Result<Walk, FsError> {
         measure: Measure::default(),
         report: CleanReport::default(),
     };
-    if let Some(meta) = open_dir(dir)? {
+    if let Some(meta) = found {
         w.dev = device(&meta);
+        w.measure.unreadable = fs::read_dir(dir).is_err();
         w.visit(dir);
     }
     Ok(w)
 }
 
 pub fn measure(dir: &Path, rule: &Rule) -> Result<Measure, FsError> {
-    walk(dir, rule, false).map(|w| w.measure)
+    walk(dir, rule, None).map(|w| w.measure)
 }
 
-pub fn clean(dir: &Path, rule: &Rule) -> Result<CleanReport, FsError> {
-    walk(dir, rule, true).map(|w| w.report)
+pub fn clean(dir: &Path, rule: &Rule, progress: &Progress) -> Result<CleanReport, FsError> {
+    walk(dir, rule, Some(progress)).map(|w| w.report)
 }
 
 fn open_file(file: &Path) -> Result<Option<Metadata>, FsError> {
@@ -206,21 +222,26 @@ fn open_file(file: &Path) -> Result<Option<Metadata>, FsError> {
 
 /// For single-file targets such as MEMORY.DMP.
 pub fn measure_file(file: &Path) -> Result<Measure, FsError> {
-    Ok(open_file(file)?.map(|m| Measure { bytes: m.len(), files: 1 }).unwrap_or_default())
+    Ok(open_file(file)?.map(|m| Measure { bytes: m.len(), files: 1, unreadable: false }).unwrap_or_default())
 }
 
-pub fn clean_file(file: &Path) -> Result<CleanReport, FsError> {
+pub fn clean_file(file: &Path, progress: &Progress) -> Result<CleanReport, FsError> {
     let Some(meta) = open_file(file)? else {
         return Ok(CleanReport::default());
     };
-    Ok(match fs::remove_file(file) {
+    let folder = file.parent().ok_or(FsError::NotAFile)?;
+    let removed = platform::Deleter::inside(folder)?.remove_file(file);
+    if removed.is_ok() {
+        progress.add(1, meta.len());
+    }
+    Ok(match removed {
         Ok(()) => CleanReport { freed_bytes: meta.len(), deleted_files: 1, ..Default::default() },
         Err(_) => CleanReport { skipped_files: 1, ..Default::default() },
     })
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use std::fs::{self, File};
     use std::path::Path;
@@ -235,6 +256,44 @@ mod tests {
         File::options().write(true).open(path).unwrap().set_modified(when).unwrap();
     }
 
+    fn clean(dir: &Path, rule: &Rule) -> Result<CleanReport, FsError> {
+        super::clean(dir, rule, &Progress::default())
+    }
+
+    fn clean_file(file: &Path) -> Result<CleanReport, FsError> {
+        super::clean_file(file, &Progress::default())
+    }
+
+    // The folder is swapped for a link after it was checked, before the delete.
+    #[cfg(windows)]
+    #[test]
+    fn a_path_that_leads_outside_through_a_swapped_folder_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = dir.path().join("precious");
+        write(&outside.join("photo.jpg"), 100, 30);
+        fs::create_dir_all(outside.join("empty")).unwrap();
+        let t = dir.path().join("cache");
+        write(&t.join("own.bin"), 10, 30);
+        let deleter = Deleter::inside(&t).unwrap();
+        make_dir_link(&outside, &t.join("sub"));
+        assert!(deleter.remove_file(&t.join("sub/photo.jpg")).is_err());
+        assert!(deleter.remove_dir(&t.join("sub/empty")).is_err());
+        assert!(deleter.remove_dir(&t.join("sub")).is_err(), "nor the link itself");
+        assert!(outside.join("photo.jpg").exists() && outside.join("empty").exists());
+        assert!(deleter.remove_file(&t.join("own.bin")).is_ok());
+    }
+
+    #[test]
+    fn read_only_files_are_cache_files_too() {
+        let dir = tempfile::tempdir().unwrap();
+        let t = dir.path().join("cache");
+        write(&t.join("pack.idx"), 10, 5);
+        let mut permissions = fs::metadata(t.join("pack.idx")).unwrap().permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(t.join("pack.idx"), permissions).unwrap();
+        assert_eq!(clean(&t, &rule(0)).unwrap().deleted_files, 1);
+    }
+
     fn rule(days: u64) -> Rule {
         Rule { min_age: DAY * days as u32, name: NameFilter::Any }
     }
@@ -247,7 +306,7 @@ mod tests {
         write(&t.join("sub/old2.bin"), 500, 5);
         write(&t.join("new.bin"), 300, 0);
         let m = measure(&t, &rule(2)).unwrap();
-        assert_eq!(m, Measure { bytes: 1500, files: 2 });
+        assert_eq!(m, Measure { bytes: 1500, files: 2, unreadable: false });
         assert_eq!(measure(&t, &rule(0)).unwrap().bytes, 1800);
     }
 
@@ -366,7 +425,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let f = dir.path().join("win").join("MEMORY.DMP");
         write(&f, 700, 0);
-        assert_eq!(measure_file(&f).unwrap(), Measure { bytes: 700, files: 1 });
+        assert_eq!(measure_file(&f).unwrap(), Measure { bytes: 700, files: 1, unreadable: false });
         let r = clean_file(&f).unwrap();
         assert_eq!((r.freed_bytes, r.deleted_files), (700, 1));
         assert!(!f.exists());
@@ -374,7 +433,7 @@ mod tests {
     }
 
     #[cfg(windows)]
-    fn make_dir_link(target: &Path, link: &Path) {
+    pub fn make_dir_link(target: &Path, link: &Path) {
         fs::create_dir_all(link.parent().unwrap()).unwrap();
         let ok = std::process::Command::new("cmd")
             .args(["/C", "mklink", "/J"])
@@ -388,7 +447,7 @@ mod tests {
     }
 
     #[cfg(unix)]
-    fn make_dir_link(target: &Path, link: &Path) {
+    pub fn make_dir_link(target: &Path, link: &Path) {
         fs::create_dir_all(link.parent().unwrap()).unwrap();
         std::os::unix::fs::symlink(target, link).unwrap();
     }
