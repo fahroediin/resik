@@ -43,6 +43,22 @@ $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 12:00
 foreach ($name in 'Scan', 'Clean') { Register-ScheduledTask -TaskPath '\Resik\' -TaskName $name -Action $action -Trigger $trigger | Out-Null }
 Confirm-That 'two tasks are planned' (@(Get-ResikTask).Count -eq 2)
 
+# A newer version over this one, and the old uninstaller when an update calls it.
+Start-Process $setup '/S', '/UPDATE' -Wait
+Confirm-That 'an update keeps the program and the tasks' ((Test-Path "$folder\resik.exe") -and @(Get-ResikTask).Count -eq 2)
+Start-Process "$folder\uninstall.exe" '/S', '/UPDATE' -Wait
+for ($i = 0; $i -lt 60 -and (Test-Path "$folder\resik.exe"); $i++) { Start-Sleep 1 }
+Confirm-That 'the uninstaller keeps the tasks during an update' (@(Get-ResikTask).Count -eq 2)
+Install-Resik
+
 Uninstall-Resik
 Confirm-That 'uninstall removes the tasks' (@(Get-ResikTask).Count -eq 0)
 Confirm-That 'uninstall keeps the settings' (Test-Path $settings)
+
+# What the uninstaller starts when the user ticks the box to delete the data too.
+Install-Resik
+'note' | Set-Content "$(Split-Path $settings)\mine.txt"
+$run = Start-Process "$folder\resik.exe" '--job', 'remove-data' -Wait -PassThru
+Confirm-That 'removing the data deletes the settings' ($run.ExitCode -eq 0 -and -not (Test-Path $settings))
+Confirm-That 'and leaves a file that is not from Resik' (Test-Path "$(Split-Path $settings)\mine.txt")
+Uninstall-Resik
