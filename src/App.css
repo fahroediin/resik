@@ -565,8 +565,10 @@ input::placeholder {
   overflow: hidden;
 }
 
+/* Head and three rows stay in view on a low screen; the page scrolls then. */
 .virtual-table {
   flex: 1;
+  min-height: calc(4 * var(--ctl) + 2px);
 }
 
 /* Virus page */
@@ -647,6 +649,11 @@ input::placeholder {
   min-height: 0;
   overflow: hidden auto;
   scrollbar-gutter: stable;
+}
+
+/* No column heads to line up with, so the group bars may reach the edge. */
+.clean-table .table-body {
+  scrollbar-gutter: auto;
 }
 
 .table-head {
