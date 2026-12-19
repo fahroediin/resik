@@ -233,7 +233,7 @@ Navigasi kiri, enam halaman. Urutan menu = urutan prioritas pengguna. Tabel di 6
 - Pengaturan: `settings.json` di lokasi pengaturan (6.8). Ditulis atomik (file sementara lalu ganti nama). File rusak disimpan sebagai `.bak`, pengaturan kembali ke default.
 - Log pembersihan, pindai, dan tugas terjadwal: folder `logs` di lokasi data, JSON Lines per hari, rotasi 30 hari; rotasi hanya menghapus file bernama `resik-YYYY-MM-DD.jsonl`.
 - Ringkasan analisis terakhir: `last-scan.json` di lokasi data.
-- Uninstall: Windows lewat uninstaller (hapus tugas `\Resik\*`); macOS/Linux: halaman Pengaturan punya tombol "Hapus jadwal dan data Resik" yang dijalankan sebelum menghapus aplikasi, dan README menjelaskan langkahnya.
+- Uninstall: Windows lewat uninstaller, yang memanggil `resik --job remove-schedules` (atau `remove-data` bila pengguna memilih menghapus data); pembaruan versi tidak menyentuh jadwal; macOS/Linux: halaman Pengaturan punya tombol "Hapus jadwal dan data Resik" yang dijalankan sebelum menghapus aplikasi, dan README menjelaskan langkahnya.
 
 ### 7.5 Tugas terjadwal
 - Tugas terjadwal tidak pernah punya hak admin, di OS mana pun. Resik terpasang di folder yang bisa ditulis pengguna, jadi tugas ber-hak admin akan memberi hak itu tanpa dialog izin kepada program apa pun yang mengganti berkasnya. Target admin dibersihkan lewat tombol di Pembersih.
@@ -257,7 +257,8 @@ Navigasi kiri, enam halaman. Urutan menu = urutan prioritas pengguna. Tabel di 6
   - Windows: "Windows protected your PC > More info > Run anyway".
   - macOS: buka app sekali, lalu System Settings > Privacy & Security > "Open Anyway"; alternatif untuk pengguna terminal: `xattr -dr com.apple.quarantine /Applications/Resik.app`.
   - Linux: `chmod +x` untuk AppImage; cara pasang `.deb` / `.rpm`.
-- winget: manifest dikirim ke `microsoft/winget-pkgs` setelah rilis.
+- `release.yml`: tag `vX.Y.Z` membuat draft release; dijalankan manual hanya membangun paket. Setiap paket dicoba di mesin CI: Windows dipasang, dijalankan, dan dicopot; `.deb` dipasang dan dicopot; AppImage dan aplikasi dari `.dmg` dijalankan.
+- winget: template manifest di `.github/winget/`, diisi versi dan SHA256 oleh `release.yml`, lalu dikirim ke `microsoft/winget-pkgs` setelah rilis.
 - Setiap rilis Windows dikirim ke portal Microsoft "Submit a file for malware analysis".
 - Setelah rilis punya pengguna: daftar SignPath Foundation untuk Windows. Persiapan sejak 1.0.0: halaman "Code signing policy", kalimat privasi "Resik tidak mengirim data apa pun", peran tim, MFA di GitHub, metadata nama produk dan versi di binary.
 - README dua bahasa: apa yang dilakukan, apa yang tidak pernah dilakukan, fitur per OS (tabel 6.8), cara pasang dan uninstall per OS.
