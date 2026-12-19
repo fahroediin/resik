@@ -156,6 +156,10 @@ Navigasi kiri, enam halaman. Urutan menu = urutan prioritas pengguna. Tabel di 6
 - **macOS**: penjelasan singkat bahwa macOS punya XProtect yang bekerja otomatis dan tidak bisa dipicu aplikasi lain. Bila ClamAV terpasang (`clamscan` atau `clamdscan` ada di PATH, termasuk lewat Homebrew): perbarui definisi (`freshclam`), pindai folder (default Downloads), pindai folder pengguna. Bila tidak terpasang: panduan memasang (`brew install clamav` + langkah awal), tanpa memasang otomatis.
 - **Linux**: bila ClamAV terpasang: sama seperti macOS. Bila tidak: panduan memasang sesuai distro (`sudo apt install clamav` / `sudo dnf install clamav clamav-update`), tanpa memasang otomatis.
 - Selama pindai: indikator berjalan, waktu berjalan, tombol Batalkan; aplikasi tetap bisa dipakai.
+- Hak akses di Windows: pindai cepat, folder, penuh, dan pembaruan definisi berjalan tanpa Administrator. Hanya offline scan yang memakai `--elevated`, dengan dialog konfirmasi karena PC langsung dimulai ulang.
+- Pembatalan: Resik menghentikan proses pemindai miliknya sendiri (`MpCmdRun.exe` atau `clamscan`). `MpCmdRun.exe -Scan -Cancel` tidak dipakai karena butuh Administrator; layanan Defender berhenti memindai sekitar 10 detik setelah prosesnya berakhir.
+- Defender tidak memberi persentase atau jumlah file, jadi yang tampil hanya waktu berjalan. ClamAV menampilkan jumlah file.
+- Linux: `freshclam` memakai izin admin. Bila layanan `clamav-freshclam` aktif, tombol perbarui diganti keterangan bahwa sistem memperbarui definisi sendiri.
 - Riwayat ClamAV disimpan di log Resik sendiri (waktu, folder, jumlah file, temuan). Resik tidak menghapus atau mengkarantina file temuan ClamAV; menampilkan path dan tombol "Buka di file manager".
 
 ### 6.6 Optimasi
@@ -396,5 +400,3 @@ macOS (CI saja):
 - Crate notifikasi tanpa webview (misalnya notify-rust) asal bekerja di tiga OS.
 - Struktur komponen React dan nama file.
 - Daftar persis subfolder cache per aplikasi per OS, asal mengikuti 7.3 dan hanya folder cache.
-- Memastikan pindai Defender bisa tanpa Administrator di akun standar; bila tidak, lewat `--elevated`.
-- Membatalkan pindai Defender (`MpCmdRun.exe -Cancel`) dan ClamAV (hentikan proses), memulai offline scan (WMI `MSFT_MpWDOScan`).
