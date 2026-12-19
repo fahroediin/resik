@@ -5,7 +5,7 @@ test -n "${CI:-}" || { echo "Only for CI." >&2; exit 1; }
 mkdir -p pictures
 if [ "${1:-}" != session ]; then
   sudo apt-get update -qq
-  sudo apt-get install -y -qq ./packages/*.deb policykit-1 policykit-1-gnome xvfb openbox xdotool imagemagick x11-utils gdb zenity > /dev/null
+  sudo apt-get install -y -qq ./packages/*.deb policykit-1 policykit-1-gnome xvfb openbox xdotool imagemagick x11-utils gdb zenity gnome-calculator > /dev/null
   sudo systemd-run --wait --pipe --quiet --uid="$USER" -p PAMName=login -p WorkingDirectory="$PWD" -E CI=1 \
     /bin/bash .github/scripts/look-linux.sh session > pictures/log.txt 2>&1 || true
   cat pictures/log.txt
@@ -35,13 +35,22 @@ show() {
 }
 stop() { kill $window || true; wait $window 2> /dev/null || true; }
 portal_off() { systemctl --user stop xdg-desktop-portal xdg-desktop-portal-gtk 2> /dev/null || true; sleep 1; }
+portal() { busctl --user --timeout=3 call org.freedesktop.portal.Desktop /org/freedesktop/portal/desktop org.freedesktop.portal.Settings Read ss org.freedesktop.appearance color-scheme 2>&1 || true; }
 show plain zenity --info --text=plain; stop
+echo "portal answers: $(portal)"
 show cold resik; stop
-show again resik; stop
-# What every desktop does at login: tell the session services which screen to use.
+show "another GTK app, same portal" gnome-calculator; stop
+journalctl --user -u xdg-desktop-portal --no-pager 2> /dev/null | tail -5 || true
+# What every desktop has: a portal with its GTK part, which knows the screen.
 portal_off
 dbus-update-activation-environment --systemd DISPLAY XDG_CURRENT_DESKTOP=GNOME
-show desktop resik
+sudo apt-get install -y -qq xdg-desktop-portal-gtk > /dev/null 2>&1
+systemctl --user daemon-reload
+echo "portal answers: $(portal)"
+show "working portal" resik; stop
+portal_off
+systemctl --user mask --runtime xdg-desktop-portal > /dev/null 2>&1
+show "no portal" resik
 env | grep -E "^(DBUS|XDG|GDK|WEBKIT|DISPLAY|HOME)" || true
 ps -eo pid,ppid,stat,etimes,args | grep -iE "resik|webkit|dbus|portal" | grep -v grep || true
 xwininfo -root -tree | head -40 || true
