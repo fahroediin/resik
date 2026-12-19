@@ -12,6 +12,7 @@ import { shortcut } from "./lib/shortcuts";
 import { applyTheme } from "./lib/theme";
 import { FOOT, MAIN, type NavItem, type Page } from "./pages/nav";
 import { Overview, type Live } from "./pages/Overview";
+import { Processes } from "./pages/Processes";
 import { SettingsPage } from "./pages/SettingsPage";
 
 const NO_DETAILS: Details = {
@@ -28,6 +29,7 @@ export default function App() {
   const [page, setPage] = useState<Page>("overview");
   const [live, setLive] = useState<Live | null>(null);
   const [details, setDetails] = useState<Details | null>(null);
+  const [stamp, setStamp] = useState(0);
   const lang = resolveLang(settings.language, navigator.language);
   const t = (key: Key, values?: Values) => translate(lang, key, values);
 
@@ -44,6 +46,7 @@ export default function App() {
 
   const refresh = useCallback(() => {
     setDetails(null);
+    setStamp((n) => n + 1);
     api.systemDetails().then(setDetails, () => setDetails(NO_DETAILS));
   }, []);
 
@@ -78,7 +81,8 @@ export default function App() {
       // Also keeps Ctrl+R from reloading the web view.
       e.preventDefault();
       if ("page" in action) setPage(MAIN[action.page].page);
-      else refresh();
+      else if ("refresh" in action) refresh();
+      else document.getElementById("search")?.focus();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -136,6 +140,8 @@ export default function App() {
           </header>
           {page === "overview" ? (
             <Overview live={live} os={os} details={details} />
+          ) : page === "processes" ? (
+            <Processes info={info} stamp={stamp} />
           ) : page === "settings" ? (
             <SettingsPage
               version={info.version}

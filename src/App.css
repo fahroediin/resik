@@ -406,6 +406,295 @@ select:hover {
   white-space: nowrap;
 }
 
+/* Process page: the table scrolls, the page does not. */
+.fill {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-height: 0;
+}
+
+.tabs {
+  display: flex;
+  gap: var(--sp-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.tabs button {
+  height: var(--ctl);
+  margin-bottom: -1px;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.tabs button[aria-selected="true"] {
+  border-color: var(--accent);
+  color: var(--text);
+  font-weight: 600;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  min-height: var(--ctl);
+}
+
+.toolbar-end {
+  margin-left: auto;
+}
+
+input[type="search"] {
+  width: 240px;
+  height: var(--ctl);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-ctl);
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+
+input::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.switch {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--sp-2);
+  height: var(--ctl);
+  padding: 0;
+  border: 0;
+  background: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.switch:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.switch-track {
+  width: 32px;
+  height: 18px;
+  padding: 2px;
+  border: 1px solid var(--border-strong);
+  border-radius: 9px;
+  background: var(--surface);
+}
+
+.switch-track::before {
+  display: block;
+  width: 12px;
+  height: 12px;
+  border-radius: 6px;
+  background: var(--border-strong);
+  content: "";
+}
+
+.switch[aria-checked="true"] .switch-track {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.switch[aria-checked="true"] .switch-track::before {
+  margin-left: auto;
+  background: var(--on-accent);
+}
+
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+
+.notice-actions {
+  display: flex;
+  flex: none;
+  gap: var(--sp-2);
+}
+
+.table {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  font-size: var(--fs-table);
+  overflow: hidden;
+}
+
+.process-table {
+  flex: 1;
+}
+
+.table:focus-visible {
+  outline-offset: -2px;
+}
+
+.table-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-gutter: stable;
+}
+
+.table-head {
+  flex: none;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+  overflow: hidden auto;
+  scrollbar-gutter: stable;
+}
+
+.table-head,
+.table-row {
+  display: grid;
+  align-items: center;
+  column-gap: var(--sp-4);
+  height: var(--ctl);
+  padding: 0 var(--sp-3);
+}
+
+.table-row > div {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.process-table :is(.table-head, .table-row) {
+  grid-template-columns: minmax(0, 1fr) 96px 64px 80px 88px;
+}
+
+.process-table .table-row {
+  position: absolute;
+  inset-inline: 0;
+  cursor: default;
+}
+
+.process-table .table-row:hover {
+  background: var(--bg);
+}
+
+.process-table .table-row[aria-selected="true"] {
+  background: var(--bg);
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+.process-table :is(.table-head, .table-row) > div:not(:first-child) {
+  text-align: right;
+}
+
+.table-head button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.table-head [aria-sort]:not([aria-sort="none"]) button {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.table-head button:focus-visible {
+  outline-offset: -2px;
+}
+
+.startup-table :is(.table-head, .table-row) {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 190px 80px;
+}
+
+/* The divider comes on top of the row, so the switch keeps its 32px. */
+.startup-table .table-row + .table-row {
+  height: calc(var(--ctl) + 1px);
+  border-top: 1px solid var(--border);
+}
+
+.table .cell-name {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.cell-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cell-name svg {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.cell-command {
+  color: var(--text-muted);
+}
+
+.table-note {
+  padding: var(--sp-4) var(--sp-3);
+}
+
+.caption {
+  color: var(--text-muted);
+  font-size: var(--fs-caption);
+}
+
+dialog {
+  width: 420px;
+  padding: var(--sp-6);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.24);
+  animation: appear var(--motion) ease-out;
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.4);
+}
+
+dialog h2 {
+  margin-bottom: var(--sp-2);
+  font-size: var(--fs-body);
+  overflow-wrap: anywhere;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+  margin-top: var(--sp-6);
+}
+
+.btn.btn-danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--surface);
+  font-weight: 600;
+}
+
 /* Settings */
 .form {
   display: grid;

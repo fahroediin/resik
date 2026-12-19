@@ -30,7 +30,41 @@ export type Virus = {
   lastScan: string | null;
 };
 export type Drive = { name: string; bytes: number; health: "healthy" | "warning" | "failing" | "unknown" };
+export type ProcessLock = "system" | "resik";
+export type ProcessRow = {
+  pid: number;
+  name: string;
+  app: string;
+  cpu: number;
+  memory: number;
+  /** Bytes per second. */
+  io: number;
+  started: string;
+  locked: ProcessLock | null;
+};
+export type ProcessTarget = { pid: number; started: string };
+export type EndReport = { ended: number; denied: ProcessTarget[]; locked: number; failed: number };
+export type StartupItem = {
+  id: string;
+  name: string;
+  command: string;
+  enabled: boolean | null;
+  allUsers: boolean;
+  needsAdmin: boolean;
+};
+/** How an action ended that may need admin rights. */
+export type Answer<T> =
+  | { status: "done"; result: T }
+  | { status: "denied" | "cancelled" }
+  | { status: "failed"; detail: string };
 export type Details = { virus: Virus; drives: Drive[] };
+
+function subscribe<T>(event: string, handler: (payload: T) => void): () => void {
+  const stop = listen<T>(event, (e) => handler(e.payload));
+  return () => {
+    stop.then((f) => f());
+  };
+}
 
 const tauri = {
   appInfo: () => invoke<AppInfo>("app_info"),
@@ -40,12 +74,22 @@ const tauri = {
   lastCleanable: () => invoke<Cleanable | null>("last_cleanable"),
   measureCleanable: () => invoke<Cleanable>("measure_cleanable"),
   /** Returns the function that stops listening. */
-  onSample: (handler: (sample: Sample) => void): (() => void) => {
-    const stop = listen<Sample>("sample", (e) => handler(e.payload));
+  onSample: (handler: (sample: Sample) => void): (() => void) => subscribe("sample", handler),
+  /** The list is only read while someone listens. */
+  onProcesses: (handler: (rows: ProcessRow[]) => void): (() => void) => {
+    const stop = subscribe("processes", handler);
+    invoke("watch_processes", { on: true });
     return () => {
-      stop.then((f) => f());
+      stop();
+      invoke("watch_processes", { on: false });
     };
   },
+  endProcesses: (name: string, targets: ProcessTarget[], admin: boolean) =>
+    invoke<Answer<EndReport>>("end_processes", { name, targets, admin }),
+  startupItems: () => invoke<StartupItem[]>("startup_items"),
+  setStartup: (id: string, enabled: boolean, admin: boolean) =>
+    invoke<Answer<null>>("set_startup", { id, enabled, admin }),
+  openLoginItems: () => invoke<void>("open_login_items"),
   /** Title bar and form controls follow the chosen theme. */
   setWindowTheme: (theme: ThemeSetting) => getCurrentWindow().setTheme(theme === "system" ? null : theme),
   openUrl: (url: string) => openUrl(url),

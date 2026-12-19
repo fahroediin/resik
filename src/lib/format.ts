@@ -25,6 +25,13 @@ export function formatPercent(value: number): string {
   return `${Math.round(safe)}%`;
 }
 
+/** One decimal, for small shares such as one process: "0,3%". */
+export function formatDecimalPercent(value: number, lang: Lang): string {
+  const safe = Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0;
+  const digits = { minimumFractionDigits: 1, maximumFractionDigits: 1 };
+  return `${safe.toLocaleString(lang === "id" ? "id-ID" : "en-US", digits)}%`;
+}
+
 const TIME_UNITS = [
   [86400, "hari", "day"],
   [3600, "jam", "hour"],
