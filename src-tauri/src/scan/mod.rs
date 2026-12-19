@@ -22,6 +22,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 
 /// Deeper folders are counted as unreadable instead of risking the stack.
 const MAX_DEPTH: usize = 1000;
+/// Deeper folders are counted but not listed: serde_json stops reading at 128
+/// levels, and every folder takes two.
+const LISTED_DEPTH: usize = 40;
 const STACK_BYTES: usize = 64 * 1024 * 1024;
 const SUMMARY_FOLDERS: usize = 10;
 
@@ -51,6 +54,16 @@ impl Progress {
         self.cancelled.store(true, Relaxed);
     }
 
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled.load(Relaxed)
+    }
+
+    /// Numbers that another process counted.
+    pub fn set(&self, folders: u64, bytes: u64) {
+        self.folders.store(folders, Relaxed);
+        self.bytes.store(bytes, Relaxed);
+    }
+
     /// Folders visited and bytes counted so far.
     pub fn snapshot(&self) -> (u64, u64) {
         (self.folders.load(Relaxed), self.bytes.load(Relaxed))
@@ -63,7 +76,7 @@ pub enum ScanError {
     Cancelled,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Node {
     pub name: String,
     pub bytes: u64,
@@ -111,7 +124,7 @@ pub struct BigFile {
     pub kind: FileKind,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ProjectModules {
     /// The folder that holds node_modules.
     pub path: String,
@@ -235,7 +248,7 @@ impl Walk<'_> {
             part.unreadable += sub.unreadable;
             part.big_files.extend(sub.big_files);
             part.node_modules.extend(sub.node_modules);
-            if sub.node.bytes >= self.options.min_node_bytes {
+            if sub.node.bytes >= self.options.min_node_bytes && depth < LISTED_DEPTH {
                 part.node.children.push(sub.node);
             }
         }

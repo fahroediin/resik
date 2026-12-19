@@ -1,4 +1,5 @@
 // Parts not yet called outside tests are wired up later: Trigger::Schedule by schedules (Tahap 11).
+mod analysis;
 #[allow(dead_code)]
 mod applog;
 #[allow(dead_code)]

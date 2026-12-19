@@ -7,17 +7,20 @@
 //! `<id>.out.json`. No path ever comes from outside except the validated
 //! data folder, so an elevated Resik cannot be steered into writing elsewhere.
 
+use crate::analysis::{self, while_ticking};
 use crate::cli::{ElevatedAction, ElevatedArgs, RequestId};
 use crate::paths::{APP_ID, Os};
 use crate::platform::{self, Launch, is_link_like};
 use crate::processes::{self, Target};
+use crate::scan::Progress;
 use crate::startup;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fmt;
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs::{self, File, OpenOptions};
+use std::io::{Seek, Write};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ElevationError {
@@ -180,6 +183,49 @@ pub fn out_path(data: &Path, id: &RequestId) -> PathBuf {
     ipc_dir(data).join(format!("{id}.out.json"))
 }
 
+/// Written by the elevated side while a long action runs.
+fn progress_path(data: &Path, id: &RequestId) -> PathBuf {
+    ipc_dir(data).join(format!("{id}.progress"))
+}
+
+/// Created by the caller to stop a long action: the elevated process cannot
+/// be ended from a normal one.
+fn cancel_path(data: &Path, id: &RequestId) -> PathBuf {
+    ipc_dir(data).join(format!("{id}.cancel"))
+}
+
+const CHANNEL_EVERY: Duration = Duration::from_millis(300);
+
+/// Always the same length, so a reader never sees half of a longer text.
+fn progress_line((folders, bytes): (u64, u64)) -> String {
+    format!("{folders:020} {bytes:020}")
+}
+
+fn parse_progress(text: &str) -> Option<(u64, u64)> {
+    let (folders, bytes) = text.split_once(' ')?;
+    Some((folders.parse().ok()?, bytes.parse().ok()?))
+}
+
+/// Elevated side: pass progress on and listen for a stop. The one file that is
+/// written keeps its handle, so it cannot be swapped for a link half-way.
+fn report_progress(file: &mut File, cancel: &Path, progress: &Progress) {
+    let _ = file.rewind().and_then(|()| file.write_all(progress_line(progress.snapshot()).as_bytes()));
+    if fs::symlink_metadata(cancel).is_ok() {
+        progress.cancel();
+    }
+}
+
+/// Caller side of `report_progress`.
+fn follow_progress(data: &Path, id: &RequestId, progress: &Progress) {
+    let text = fs::read_to_string(progress_path(data, id)).unwrap_or_default();
+    if let Some((folders, bytes)) = parse_progress(&text) {
+        progress.set(folders, bytes);
+    }
+    if progress.is_cancelled() {
+        let _ = OpenOptions::new().write(true).create_new(true).open(cancel_path(data, id));
+    }
+}
+
 pub fn new_request(data: &Path, action: ElevatedAction, payload: &Value) -> Result<RequestId, ElevationError> {
     let ipc = ipc_dir(data);
     fs::create_dir_all(&ipc)?;
@@ -190,13 +236,22 @@ pub fn new_request(data: &Path, action: ElevatedAction, payload: &Value) -> Resu
     Ok(id)
 }
 
-fn run_action(action: ElevatedAction, payload: Value) -> ResponseFile {
+fn run_action(action: ElevatedAction, payload: Value, progress: &Progress) -> ResponseFile {
     match action {
         ElevatedAction::Noop => ResponseFile::Ok { result: payload },
         ElevatedAction::EndProcesses => match serde_json::from_value::<Vec<Target>>(payload) {
             Ok(targets) => ResponseFile::Ok { result: json!(processes::end(&targets)) },
             Err(e) => ResponseFile::Error { message: e.to_string() },
         },
+        ElevatedAction::Analyze => {
+            let result = serde_json::from_value(payload)
+                .map_err(|e| e.to_string())
+                .and_then(|request| analysis::run(&request, progress));
+            match result {
+                Ok(report) => ResponseFile::Ok { result: json!(report) },
+                Err(message) => ResponseFile::Error { message },
+            }
+        }
         ElevatedAction::StartupSet => {
             let result = serde_json::from_value::<StartupSwitch>(payload)
                 .map_err(|e| e.to_string())
@@ -221,7 +276,20 @@ pub fn handle_request(data: &Path, action: ElevatedAction, id: &RequestId) -> Re
     };
     let request: RequestFile = serde_json::from_slice(&text)?;
     let response = if request.action == action.name() {
-        run_action(action, request.payload)
+        let progress = Progress::default();
+        if action == ElevatedAction::Analyze {
+            let path = progress_path(data, id);
+            let mut file = OpenOptions::new().write(true).create_new(true).open(&path)?;
+            give_to_data_owner(data, &path);
+            let cancel = cancel_path(data, id);
+            while_ticking(
+                CHANNEL_EVERY,
+                || report_progress(&mut file, &cancel, &progress),
+                || run_action(action, request.payload, &progress),
+            )
+        } else {
+            run_action(action, request.payload, &progress)
+        }
     } else {
         ResponseFile::Error { message: "action does not match the request".into() }
     };
@@ -251,6 +319,8 @@ fn give_to_data_owner(_data: &Path, _file: &Path) {}
 fn cleanup(data: &Path, id: &RequestId) {
     let _ = fs::remove_file(in_path(data, id));
     let _ = fs::remove_file(out_path(data, id));
+    let _ = fs::remove_file(progress_path(data, id));
+    let _ = fs::remove_file(cancel_path(data, id));
 }
 
 /// Caller side: read the response and remove both files.
@@ -265,6 +335,11 @@ pub fn take_response(data: &Path, id: &RequestId) -> Result<Value, ElevationErro
 
 /// Caller side: run one allowlisted action with admin rights.
 pub fn run_as_admin(data: &Path, action: ElevatedAction, payload: &Value) -> Outcome {
+    run_as_admin_with(data, action, payload, &Progress::default())
+}
+
+/// The same, for a long action: `progress` follows along and can stop it.
+pub fn run_as_admin_with(data: &Path, action: ElevatedAction, payload: &Value, progress: &Progress) -> Outcome {
     let id = match new_request(data, action, payload) {
         Ok(id) => id,
         Err(e) => return Outcome::Failed(e.to_string()),
@@ -284,7 +359,12 @@ pub fn run_as_admin(data: &Path, action: ElevatedAction, payload: &Value) -> Out
         "--user-data".to_string(),
         data.to_string_lossy().into_owned(),
     ];
-    match platform::launch_elevated(&exe, &args) {
+    let launched = while_ticking(
+        CHANNEL_EVERY,
+        || follow_progress(data, &id, progress),
+        || platform::launch_elevated(&exe, &args),
+    );
+    match launched {
         Ok(Launch::Exited(0)) => match take_response(data, &id) {
             Ok(value) => Outcome::Done(value),
             Err(e) => Outcome::Failed(e.to_string()),
@@ -440,15 +520,43 @@ mod tests {
     }
 
     #[test]
+    fn progress_and_cancel_cross_the_process_border() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path();
+        let id = new_request(data, ElevatedAction::Analyze, &json!({})).unwrap();
+        let (elevated, caller) = (Progress::default(), Progress::default());
+        let mut file = File::create_new(progress_path(data, &id)).unwrap();
+
+        for numbers in [(12, 3_000_000_000), (u64::MAX, 7)] {
+            elevated.set(numbers.0, numbers.1);
+            report_progress(&mut file, &cancel_path(data, &id), &elevated);
+            follow_progress(data, &id, &caller);
+            assert_eq!(caller.snapshot(), numbers);
+        }
+        assert!(!elevated.is_cancelled());
+
+        caller.cancel();
+        follow_progress(data, &id, &caller);
+        report_progress(&mut file, &cancel_path(data, &id), &elevated);
+        assert!(elevated.is_cancelled());
+
+        drop(file);
+        cleanup(data, &id);
+        assert_eq!(fs::read_dir(ipc_dir(data)).unwrap().count(), 0);
+    }
+
+    #[test]
     fn admin_actions_check_their_payload_again() {
-        let refused = |action, payload| matches!(run_action(action, payload), ResponseFile::Error { .. });
+        let refused = |action, payload| matches!(run_action(action, payload, &Progress::default()), ResponseFile::Error { .. });
         assert!(refused(ElevatedAction::EndProcesses, json!({"pid": 4})));
         assert!(refused(ElevatedAction::StartupSet, json!({"id": "../../x", "enabled": false})));
+
+        assert!(refused(ElevatedAction::Analyze, json!({"mount": "../../etc"})));
 
         // This test's own process is locked, whatever the request says.
         let me = processes::Watch::new().sample().into_iter().find(|p| p.pid == std::process::id()).unwrap();
         let payload = json!([{ "pid": me.pid, "started": me.started }]);
-        let ResponseFile::Ok { result } = run_action(ElevatedAction::EndProcesses, payload) else { panic!() };
+        let ResponseFile::Ok { result } = run_action(ElevatedAction::EndProcesses, payload, &Progress::default()) else { panic!() };
         assert_eq!((&result["locked"], &result["ended"]), (&json!(1), &json!(0)));
     }
 }

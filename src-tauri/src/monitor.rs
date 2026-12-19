@@ -38,6 +38,32 @@ fn only_space() -> DiskRefreshKind {
     DiskRefreshKind::nothing().with_storage()
 }
 
+fn system_root() -> String {
+    scan::default_root(Os::current(), &|k| std::env::var(k).ok())
+}
+
+fn user_disks(disks: &Disks, root: &str) -> Vec<Disk> {
+    let disks = disks
+        .iter()
+        .map(|d| Disk {
+            name: d.name().to_string_lossy().into_owned(),
+            mount: d.mount_point().to_string_lossy().into_owned(),
+            fs: d.file_system().to_string_lossy().into_owned(),
+            total: d.total_space(),
+            free: d.available_space(),
+            system: false,
+        })
+        .collect();
+    pick_disks(disks, Os::current(), root)
+}
+
+/// The same disks as in a sample, read once.
+pub fn disks() -> Vec<Disk> {
+    Disks::new_with_refreshed_list_specifics(only_space())
+        .map(|disks| user_disks(&disks, &system_root()))
+        .unwrap_or_default()
+}
+
 impl Monitor {
     pub fn new() -> Result<Self, sysinfo::Error> {
         let mut system = System::new()?;
@@ -46,7 +72,7 @@ impl Monitor {
         Ok(Self {
             system,
             disks: Disks::new_with_refreshed_list_specifics(only_space())?,
-            root: scan::default_root(Os::current(), &|k| std::env::var(k).ok()),
+            root: system_root(),
         })
     }
 
@@ -54,23 +80,11 @@ impl Monitor {
         self.system.refresh_cpu_usage();
         self.system.refresh_memory();
         self.disks.refresh_specifics(true, only_space());
-        let disks = self
-            .disks
-            .iter()
-            .map(|d| Disk {
-                name: d.name().to_string_lossy().into_owned(),
-                mount: d.mount_point().to_string_lossy().into_owned(),
-                fs: d.file_system().to_string_lossy().into_owned(),
-                total: d.total_space(),
-                free: d.available_space(),
-                system: false,
-            })
-            .collect();
         Sample {
             cpu: self.system.global_cpu_usage().clamp(0.0, 100.0),
             memory_used: self.system.used_memory(),
             memory_total: self.system.total_memory(),
-            disks: pick_disks(disks, Os::current(), &self.root),
+            disks: user_disks(&self.disks, &self.root),
             uptime_seconds: System::uptime().unwrap_or(0),
         }
     }
@@ -103,6 +117,13 @@ fn is_user_disk(d: &Disk, os: Os) -> bool {
             let real = d.name.starts_with("/dev/") || d.fs == "zfs";
             real && d.fs != "squashfs" && !d.name.starts_with("/dev/loop") && !d.mount.starts_with("/boot")
         }
+    }
+}
+
+#[cfg(test)]
+impl Disk {
+    pub fn test(mount: &str, system: bool) -> Self {
+        Self { name: String::new(), mount: mount.into(), fs: String::new(), total: 1, free: 0, system }
     }
 }
 

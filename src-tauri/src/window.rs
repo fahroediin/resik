@@ -1,5 +1,6 @@
 //! The window: commands the UI may call, and the live data feed.
 
+use crate::analysis::{self, while_ticking};
 use crate::applog::{self, Trigger};
 use crate::cleaner::{self, guard::Guard};
 use crate::cli::ElevatedAction;
@@ -9,14 +10,16 @@ use crate::monitor::Monitor;
 use crate::paths::AppPaths;
 use crate::platform::{self, Capabilities};
 use crate::processes::{self, Report, Target, Watch};
+use crate::scan::{Progress, Summary};
 use crate::settings::{self, Settings};
 use crate::startup;
 use crate::storage;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
-use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow};
 
 const FEED_EVERY: Duration = Duration::from_secs(2);
 
@@ -132,11 +135,15 @@ enum Answer<T> {
 }
 
 fn as_admin<T: DeserializeOwned>(action: ElevatedAction, payload: Value) -> Answer<T> {
+    as_admin_with(action, payload, &Progress::default())
+}
+
+fn as_admin_with<T: DeserializeOwned>(action: ElevatedAction, payload: Value, progress: &Progress) -> Answer<T> {
     let data = match paths() {
         Ok(paths) => paths.data_dir,
         Err(detail) => return Answer::Failed { detail },
     };
-    match elevation::run_as_admin(&data, action, &payload) {
+    match elevation::run_as_admin_with(&data, action, &payload, progress) {
         Outcome::Done(value) => match serde_json::from_value(value) {
             Ok(result) => Answer::Done { result },
             Err(e) => Answer::Failed { detail: e.to_string() },
@@ -184,18 +191,97 @@ fn set_startup(id: String, enabled: bool, admin: bool) -> Answer<()> {
     answer
 }
 
-/// System Settings > General > Login Items.
-#[cfg(target_os = "macos")]
-#[tauri::command]
-fn open_login_items() -> Result<(), String> {
-    let page = "x-apple.systempreferences:com.apple.LoginItems-Settings.extension";
-    tauri_plugin_opener::open_url(page, None::<&str>).map_err(|e| e.to_string())
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+enum MacSettings {
+    /// General > Login Items
+    LoginItems,
+    /// Privacy & Security > Full Disk Access
+    FullDiskAccess,
 }
 
-#[cfg(not(target_os = "macos"))]
 #[tauri::command]
-fn open_login_items() -> Result<(), String> {
-    Err("macOS only".into())
+fn open_mac_settings(page: MacSettings) -> Result<(), String> {
+    if !cfg!(target_os = "macos") {
+        return Err("macOS only".into());
+    }
+    let url = match page {
+        MacSettings::LoginItems => "x-apple.systempreferences:com.apple.LoginItems-Settings.extension",
+        MacSettings::FullDiskAccess => "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles",
+    };
+    tauri_plugin_opener::open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
+/// The running disk analysis, so that it can be stopped. One at a time.
+#[derive(Default)]
+struct Analysis(Mutex<Option<Arc<Progress>>>);
+
+impl Analysis {
+    fn start(&self) -> Option<Arc<Progress>> {
+        let mut slot = self.0.lock().unwrap();
+        if slot.is_some() {
+            return None;
+        }
+        Some(slot.insert(Arc::default()).clone())
+    }
+
+    fn stop(&self) -> bool {
+        self.0.lock().unwrap().as_ref().map(|p| p.cancel()).is_some()
+    }
+
+    fn finish(&self) {
+        *self.0.lock().unwrap() = None;
+    }
+}
+
+#[tauri::command(async)]
+fn analyze(mount: String, admin: bool, app: AppHandle) -> Answer<analysis::Report> {
+    let state = app.state::<Analysis>();
+    let Some(progress) = state.start() else {
+        return Answer::Failed { detail: "an analysis is already running".into() };
+    };
+    let started = Instant::now();
+    let request = analysis::Request { mount };
+    let tell = || {
+        let (folders, bytes) = progress.snapshot();
+        let seconds = started.elapsed().as_secs();
+        let _ = app.emit("analysis", json!({ "folders": folders, "bytes": bytes, "seconds": seconds }));
+    };
+    let answer = while_ticking(Duration::from_millis(500), tell, || {
+        if admin {
+            as_admin_with(ElevatedAction::Analyze, json!(request), &progress)
+        } else {
+            match analysis::run(&request, &progress) {
+                Ok(result) => Answer::Done { result },
+                Err(detail) => Answer::Failed { detail },
+            }
+        }
+    });
+    state.finish();
+    let answer = if progress.is_cancelled() { Answer::Cancelled } else { answer };
+
+    let outcome = match &answer {
+        Answer::Done { result } => {
+            if let Ok(paths) = paths() {
+                let _ = result.summary.save(&paths.last_scan_file());
+            }
+            json!({ "status": "done", "bytes": result.summary.counted, "seconds": result.seconds.round() })
+        }
+        Answer::Failed { detail } => json!({ "status": "failed", "detail": detail }),
+        _ => json!({ "status": "cancelled" }),
+    };
+    log("analyze", json!({ "mount": request.mount, "admin": admin, "answer": outcome }));
+    answer
+}
+
+#[tauri::command]
+fn cancel_analysis(state: State<Analysis>) {
+    state.stop();
+}
+
+#[tauri::command]
+fn last_analysis() -> Option<Summary> {
+    Summary::load(&paths().ok()?.last_scan_file())
 }
 
 pub fn run() {
@@ -212,14 +298,24 @@ pub fn run() {
             end_processes,
             startup_items,
             set_startup,
-            open_login_items
+            open_mac_settings,
+            analyze,
+            cancel_analysis,
+            last_analysis
         ])
         .manage(WatchProcesses::default())
+        .manage(Analysis::default())
         .setup(|app| {
             let handle = app.handle().clone();
             std::thread::spawn(move || feed(handle));
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running Resik");
+        .build(tauri::generate_context!())
+        .expect("error while starting Resik")
+        .run(|app, event| {
+            // An elevated analysis would go on alone; give its stop signal time to be written.
+            if matches!(event, RunEvent::Exit) && app.state::<Analysis>().stop() {
+                std::thread::sleep(Duration::from_millis(500));
+            }
+        });
 }
