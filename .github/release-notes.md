@@ -1,6 +1,6 @@
 Perbaikan untuk Linux dengan ClamAV. Di Windows dan macOS tidak ada perubahan dari 1.0.1. / A fix for Linux with ClamAV. Nothing changes on Windows and macOS since 1.0.1.
 
-- **Pindai Virus (Linux):** tombol perbarui definisi ClamAV kini bekerja di Ubuntu, Debian, dan Fedora. Sebelumnya selalu gagal selama layanan `clamav-freshclam` berjalan. / **Virus Scan (Linux):** updating the ClamAV definitions now works on Ubuntu, Debian and Fedora. Before, it always failed while the `clamav-freshclam` service was running.
+- **Pindai Virus (Linux):** tombol perbarui definisi ClamAV kini bekerja walau layanan `clamav-freshclam` berjalan, seperti bawaan Ubuntu. Sebelumnya selalu gagal. / **Virus Scan (Linux):** updating the ClamAV definitions now works while the `clamav-freshclam` service is running, as it does by default on Ubuntu. Before, it always failed.
 
 | OS | Berkas / File |
 |---|---|
