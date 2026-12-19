@@ -252,6 +252,11 @@ select:hover {
   line-height: 1.2;
 }
 
+.panel-empty {
+  font-size: var(--fs-title);
+  font-weight: 600;
+}
+
 .metric-figure span {
   color: var(--text-muted);
 }

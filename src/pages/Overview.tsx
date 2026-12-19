@@ -122,7 +122,9 @@ function CleanPanel() {
       <h2>{t("cleanTitle")}</h2>
       <div className="panel-body">
         <div>
-          <strong className="panel-figure">{last ? formatSize(last.bytes, lang) : t("cleanNever")}</strong>
+          <strong className={last ? "panel-figure" : "panel-empty"}>
+            {last ? formatSize(last.bytes, lang) : t("cleanNever")}
+          </strong>
           {state === "failed" ? (
             <Status tone="danger">{t("measureFailed")}</Status>
           ) : (
