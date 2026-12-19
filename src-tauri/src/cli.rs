@@ -25,6 +25,10 @@ pub enum Job {
     Clean,
     /// Started by the scheduler: the virus scan the user planned.
     Scan,
+    /// Started by the uninstaller: take the schedules out of the OS.
+    RemoveSchedules,
+    /// Started by the uninstaller when the user also wants the data gone.
+    RemoveData,
 }
 
 impl Job {
@@ -37,6 +41,8 @@ impl Job {
             "analyze" => Some(Self::Analyze),
             "clean" => Some(Self::Clean),
             "scan" => Some(Self::Scan),
+            "remove-schedules" => Some(Self::RemoveSchedules),
+            "remove-data" => Some(Self::RemoveData),
             _ => None,
         }
     }
@@ -50,6 +56,8 @@ impl Job {
             Self::Analyze => "analyze",
             Self::Clean => "clean",
             Self::Scan => "scan",
+            Self::RemoveSchedules => "remove-schedules",
+            Self::RemoveData => "remove-data",
         }
     }
 }
@@ -218,6 +226,9 @@ mod tests {
         assert_eq!(p(&["--job", "capabilities"]), Ok(Mode::Job(Job::Capabilities)));
         assert_eq!(p(&["--job", "measure"]), Ok(Mode::Job(Job::Measure)));
         assert_eq!(p(&["--job", "analyze"]), Ok(Mode::Job(Job::Analyze)));
+        for job in [Job::Clean, Job::Scan, Job::RemoveSchedules, Job::RemoveData] {
+            assert_eq!(p(&["--job", job.name()]), Ok(Mode::Job(job)));
+        }
     }
 
     #[test]

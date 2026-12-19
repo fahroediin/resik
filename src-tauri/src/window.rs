@@ -531,7 +531,7 @@ fn remove_everything(app: AppHandle, window: WebviewWindow) -> Result<(), String
         return Err("an action is still running".into());
     }
     let paths = paths()?;
-    schedule::TASKS.iter().try_for_each(|task| schedule::remove(&paths, *task))?;
+    schedule::remove_all(&paths)?;
     schedule::wipe(&paths)?;
     notify::forget();
     let _ = window.clear_all_browsing_data();

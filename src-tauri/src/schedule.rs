@@ -527,6 +527,12 @@ pub fn remove(paths: &AppPaths, task: Task) -> Result<(), String> {
     Scheduler::new(paths)?.remove(task)
 }
 
+/// Take every schedule out, also after one of them fails.
+pub fn remove_all(paths: &AppPaths) -> Result<(), String> {
+    let results = TASKS.map(|task| remove(paths, task));
+    results.into_iter().collect()
+}
+
 /// Delete the files Resik made for itself. Anything else in those folders stays,
 /// and so does a folder that still holds something.
 pub fn wipe(paths: &AppPaths) -> Result<(), String> {

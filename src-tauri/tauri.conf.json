@@ -28,11 +28,13 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
+    "targets": ["nsis", "app", "dmg", "appimage", "deb", "rpm"],
+    "category": "Utility",
+    "homepage": "https://github.com/fahroediin/resik",
     "publisher": "Fahrudin",
     "copyright": "Copyright (c) 2026 Fahrudin. MIT License.",
-    "shortDescription": "Monitor, pembersih aman, dan pemindai virus untuk Windows",
-    "longDescription": "Resik menunjukkan apa yang membebani laptop dan memenuhi SSD, membersihkan cache dengan aman, dan memindai virus memakai mesin Microsoft Defender.",
+    "shortDescription": "System monitor, safe cache cleaner and virus scan front-end",
+    "longDescription": "Shows what slows the computer down and what fills the disk, cleans caches from a fixed list, and scans for viruses with Microsoft Defender (Windows) or ClamAV (macOS and Linux).",
     "license": "MIT",
     "icon": [
       "icons/32x32.png",
@@ -41,10 +43,16 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
+    "macOS": {
+      "minimumSystemVersion": "12.0",
+      "signingIdentity": "-"
+    },
     "windows": {
       "webviewInstallMode": { "type": "downloadBootstrapper" },
       "nsis": {
         "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "installerHooks": "windows/hooks.nsh",
         "languages": ["Indonesian", "English"],
         "displayLanguageSelector": false
       }

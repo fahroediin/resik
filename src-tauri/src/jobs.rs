@@ -135,6 +135,13 @@ fn scheduled(task: Task, paths: &AppPaths) -> i32 {
     i32::from(!ok)
 }
 
+/// The uninstaller's part. Writes no log: that would bring the data folder back.
+fn leave(paths: &AppPaths, data_too: bool) -> i32 {
+    let result = schedule::remove_all(paths).and_then(|()| if data_too { schedule::wipe(paths) } else { Ok(()) });
+    notify::forget();
+    i32::from(result.is_err())
+}
+
 pub fn run(job: Job) -> i32 {
     if let Some(code) = probe(job) {
         return code;
@@ -142,6 +149,9 @@ pub fn run(job: Job) -> i32 {
     let Ok(paths) = AppPaths::from_env() else {
         return 1;
     };
+    if matches!(job, Job::RemoveSchedules | Job::RemoveData) {
+        return leave(&paths, job == Job::RemoveData);
+    }
     let now = chrono::Local::now();
     let logs = paths.logs_dir();
     let _ = applog::rotate(&logs, now.date_naive(), LOG_KEEP_DAYS);
@@ -150,7 +160,8 @@ pub fn run(job: Job) -> i32 {
         Job::Clean => return scheduled(Task::Clean, &paths),
         Job::Scan => return scheduled(Task::Scan, &paths),
         Job::Noop => (0, json!({})),
-        Job::Capabilities | Job::Measure => (0, json!({})), // handled by probe()
+        // Handled above.
+        Job::Capabilities | Job::Measure | Job::RemoveSchedules | Job::RemoveData => (0, json!({})),
         Job::Analyze => analyze(&paths),
         Job::ElevationCheck => {
             let outcome =
