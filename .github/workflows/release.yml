@@ -1,0 +1,127 @@
+name: Release
+
+# A tag v1.2.3 ends in a draft release; publishing it stays a manual step.
+# Started by hand, it only builds and tries the packages.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: windows
+            runner: windows-latest
+            build_args: --bundles nsis
+            bundles: src-tauri/target/release/bundle
+          - name: macos
+            runner: macos-latest
+            build_args: --target universal-apple-darwin --bundles app,dmg
+            bundles: src-tauri/target/universal-apple-darwin/release/bundle
+            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
+          - name: linux
+            runner: ubuntu-22.04
+            build_args: --bundles appimage,deb,rpm
+            bundles: src-tauri/target/release/bundle
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: The tag must name the version of the app
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./src-tauri/tauri.conf.json').version")"
+
+      - name: Linux build packages
+        if: matrix.name == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
+            librsvg2-dev libayatana-appindicator3-dev build-essential file xdg-utils rpm
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets }}
+
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: cargo test --manifest-path src-tauri/Cargo.toml
+      - run: npm run tauri build -- ${{ matrix.build_args }}
+
+      - name: Collect the packages
+        shell: bash
+        run: |
+          mkdir packages
+          find "${{ matrix.bundles }}" -maxdepth 2 -type f \
+            \( -name '*-setup.exe' -o -name '*.dmg' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.rpm' \) \
+            -exec cp {} packages/ \;
+          ls -l packages
+
+      - name: Install, run and uninstall (Windows)
+        if: matrix.name == 'windows'
+        shell: pwsh
+        run: .github/scripts/try-windows.ps1
+
+      - name: Check and run the app (macOS)
+        if: matrix.name == 'macos'
+        run: bash .github/scripts/try-macos.sh
+
+      - name: Install, run and uninstall (Linux)
+        if: matrix.name == 'linux'
+        run: bash .github/scripts/try-linux.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ matrix.name }}
+          path: packages/*
+          if-no-files-found: error
+
+  collect:
+    name: checksums
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packages-*
+          path: packages
+          merge-multiple: true
+
+      - name: Checksums and winget manifest
+        run: |
+          (cd packages && sha256sum * | tee SHA256SUMS.txt)
+          hash=$(sha256sum packages/*-setup.exe | cut -d' ' -f1 | tr a-f A-F)
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          mkdir winget
+          for file in .github/winget/*.yaml; do
+            sed -e "s/__VERSION__/$version/g" -e "s/__SHA256__/$hash/g" "$file" > "winget/$(basename "$file")"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: winget-and-checksums
+          path: |
+            winget/*
+            packages/SHA256SUMS.txt
+
+      - name: Draft release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" packages/* --draft --verify-tag --title "Resik ${GITHUB_REF_NAME#v}" --notes-file .github/release-notes.md
