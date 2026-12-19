@@ -77,7 +77,7 @@ Versi ini adalah rilis pertama, **1.0.0**, untuk ketiga OS sekaligus. Tidak ada 
   - macOS 12 Monterey+, universal (Apple Silicon dan Intel).
   - Linux x64 dengan WebKitGTK 4.1: Ubuntu 22.04+, Debian 12+, Fedora 38+, Linux Mint 21+. Desktop GNOME dan KDE.
 - Anggaran RAM (proses Resik + proses webview miliknya, memori private):
-  - Windows, jendela terbuka di halaman Ringkasan: target 130 MB. Jendela kosong di mode dev sudah sekitar 126 MB, jadi angka final ditetapkan dari pengukuran build release di Tahap 5 (opsi: matikan akselerasi GPU WebView2).
+  - Windows, jendela terbuka di halaman Ringkasan: target 130 MB. Hasil ukur build release 19 Desember 2026 (13 sampel selama 2 menit, jendela tampil): 144-152 MB dengan akselerasi GPU WebView2, 108-114 MB dengan `--disable-gpu`; pemakaian CPU keduanya setara dan rendah. Proses Resik sendiri 9-10 MB, sisanya WebView2. Pilihan GPU menunggu keputusan Fahrudin.
   - macOS dan Linux: diukur dan dicatat di Tahap 5; target sama.
   - Jendela diminimalkan: pembaruan data berhenti, CPU mendekati 0%.
   - Mode tugas terjadwal (tanpa jendela): paling banyak 20 MB, tidak membuat webview.
