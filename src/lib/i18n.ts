@@ -386,7 +386,7 @@ const en: Record<keyof typeof id, string> = {
   cleanAdminCancelled: "Admin permission was cancelled. Items that need admin were left alone.",
   cleanResult: "Cleaning result",
   outcomeCleaned: "Done",
-  outcomeSkipped: "Done, {count} files skipped",
+  outcomeSkipped: "Done, {count} skipped",
   outcomeCancelled: "Cancelled",
   outcomeFailed: "Failed",
   done: "Done",
