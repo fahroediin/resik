@@ -4,11 +4,12 @@ import { Button } from "../components/Button";
 import { Confirm } from "../components/Confirm";
 import { Notice } from "../components/Notice";
 import { Switch } from "../components/Switch";
+import { VirtualTable } from "../components/VirtualTable";
 import type { Tone } from "../components/Status";
 import { api, type AppInfo, type ProcessRow, type ProcessTarget } from "../lib/api";
 import { formatDecimalPercent, formatSize } from "../lib/format";
 import { useText, type Key } from "../lib/i18n";
-import { arrange, ROW_HEIGHT, visibleSlice, type SortKey, type View } from "../lib/processes";
+import { arrange, type SortKey, type View } from "../lib/processes";
 
 const COLUMNS: { key: SortKey; label: Key }[] = [
   { key: "name", label: "colName" },
@@ -29,25 +30,11 @@ export function ProcessList({ info }: { info: AppInfo }) {
   const [asking, setAsking] = useState<Choice | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
-  const [scroll, setScroll] = useState({ top: 0, height: 0 });
   const grid = useRef<HTMLDivElement>(null);
-  const body = useRef<HTMLDivElement>(null);
 
   useEffect(() => api.onProcesses(setRows), []);
-  useEffect(() => {
-    const el = body.current;
-    if (!el) return;
-    const update = () => setScroll({ top: el.scrollTop, height: el.clientHeight });
-    const watch = new ResizeObserver(update);
-    watch.observe(el);
-    return () => watch.disconnect();
-  }, []);
-
   const entries = useMemo(() => arrange(rows ?? [], view), [rows, view]);
-  const activeIndex = entries.findIndex((e) => e.key === activeKey);
-  const active = entries[activeIndex];
-  const slice = visibleSlice(scroll.top, scroll.height, entries.length);
-
+  const active = entries.find((e) => e.key === activeKey);
   const lockReason = active?.locked ? t(active.locked === "system" ? "lockedSystem" : "lockedResik") : undefined;
 
   function sortBy(key: SortKey) {
@@ -55,35 +42,15 @@ export function ProcessList({ info }: { info: AppInfo }) {
     setView({ ...view, sort: key, descending });
   }
 
-  function move(index: number) {
-    const next = Math.min(entries.length - 1, Math.max(0, index));
-    const el = body.current;
-    if (!el || next < 0) return;
-    setActiveKey(entries[next].key);
-    const top = next * ROW_HEIGHT;
-    if (top < el.scrollTop) el.scrollTop = top;
-    else if (top + ROW_HEIGHT > el.scrollTop + el.clientHeight) el.scrollTop = top + ROW_HEIGHT - el.clientHeight;
-  }
-
   function ask() {
     if (active && active.targets.length > 0 && !busy) setAsking({ name: active.name, targets: active.targets });
   }
 
-  function onKeyDown(e: KeyboardEvent) {
-    const page = Math.max(1, Math.floor(scroll.height / ROW_HEIGHT) - 1);
-    const steps: Record<string, number> = {
-      ArrowDown: activeIndex + 1,
-      ArrowUp: activeIndex < 0 ? 0 : activeIndex - 1,
-      PageDown: activeIndex + page,
-      PageUp: activeIndex - page,
-      Home: 0,
-      End: entries.length - 1,
-    };
+  function onKey(e: KeyboardEvent): boolean {
     const mac = info.capabilities.os === "macos";
-    if (e.key in steps) move(steps[e.key]);
-    else if (mac ? e.key === "Backspace" && e.metaKey : e.key === "Delete") ask();
-    else return;
-    e.preventDefault();
+    const wanted = mac ? e.key === "Backspace" && e.metaKey : e.key === "Delete";
+    if (wanted) ask();
+    return wanted;
   }
 
   async function end({ name, targets }: Choice, admin: boolean) {
@@ -149,68 +116,40 @@ export function ProcessList({ info }: { info: AppInfo }) {
           }
         />
       )}
-      <div
+      <VirtualTable
         ref={grid}
-        className="table process-table"
-        role="grid"
-        aria-label={t("processes")}
-        aria-rowcount={entries.length + 1}
-        aria-busy={rows === null}
-        aria-activedescendant={activeIndex >= slice.from && activeIndex < slice.to ? `row-${activeIndex}` : undefined}
-        tabIndex={0}
-        onKeyDown={onKeyDown}
-      >
-        <div className="table-head" role="row" aria-rowindex={1}>
-          {COLUMNS.map(({ key, label }) => (
-            <div
-              key={key}
-              role="columnheader"
-              aria-sort={view.sort !== key ? "none" : view.descending ? "descending" : "ascending"}
-            >
-              <button type="button" onClick={() => sortBy(key)}>
-                {t(label)}
-                {view.sort === key && (view.descending ? <ArrowDown size={16} /> : <ArrowUp size={16} />)}
-              </button>
+        label={t("processes")}
+        className="process-table"
+        busy={rows === null}
+        columns={COLUMNS.map(({ key, label }) => ({
+          key,
+          sort: view.sort !== key ? "none" : view.descending ? "descending" : "ascending",
+          head: (
+            <button type="button" onClick={() => sortBy(key)}>
+              {t(label)}
+              {view.sort === key && (view.descending ? <ArrowDown size={16} /> : <ArrowUp size={16} />)}
+            </button>
+          ),
+        }))}
+        rows={entries}
+        rowKey={(e) => e.key}
+        activeKey={activeKey}
+        onActive={setActiveKey}
+        onKey={onKey}
+        note={rows === null ? t("loading") : entries.length === 0 && t("noMatch", { query: view.query.trim() })}
+        cells={(entry) => (
+          <>
+            <div role="gridcell" className="cell-name" title={entry.name}>
+              <span>{entry.name}</span>
+              {entry.locked && <Lock size={16} role="img" aria-label={t("lockedShort")} />}
             </div>
-          ))}
-        </div>
-        <div
-          ref={body}
-          className="table-body"
-          role="rowgroup"
-          tabIndex={-1}
-          onScroll={(e) => setScroll({ top: e.currentTarget.scrollTop, height: e.currentTarget.clientHeight })}
-        >
-          <div role="presentation" style={{ height: entries.length * ROW_HEIGHT, position: "relative" }}>
-            {entries.slice(slice.from, slice.to).map((entry, i) => {
-              const index = slice.from + i;
-              return (
-                <div
-                  key={entry.key}
-                  id={`row-${index}`}
-                  role="row"
-                  className="table-row"
-                  aria-rowindex={index + 2}
-                  aria-selected={index === activeIndex}
-                  style={{ top: index * ROW_HEIGHT }}
-                  onClick={() => setActiveKey(entry.key)}
-                >
-                  <div role="gridcell" className="cell-name" title={entry.name}>
-                    <span>{entry.name}</span>
-                    {entry.locked && <Lock size={16} role="img" aria-label={t("lockedShort")} />}
-                  </div>
-                  <div role="gridcell">{entry.count > 1 ? t("processCount", { count: entry.count }) : entry.pid}</div>
-                  <div role="gridcell">{formatDecimalPercent(entry.cpu, lang)}</div>
-                  <div role="gridcell">{formatSize(entry.memory, lang)}</div>
-                  <div role="gridcell">{formatSize(entry.io, lang)}/s</div>
-                </div>
-              );
-            })}
-          </div>
-          {rows === null && <p className="table-note">{t("loading")}</p>}
-          {rows && entries.length === 0 && <p className="table-note">{t("noMatch", { query: view.query.trim() })}</p>}
-        </div>
-      </div>
+            <div role="gridcell">{entry.count > 1 ? t("processCount", { count: entry.count }) : entry.pid}</div>
+            <div role="gridcell">{formatDecimalPercent(entry.cpu, lang)}</div>
+            <div role="gridcell">{formatSize(entry.memory, lang)}</div>
+            <div role="gridcell">{formatSize(entry.io, lang)}/s</div>
+          </>
+        )}
+      />
       <p className="caption">{lockReason ?? (rows ? t("processTotal", { count: rows.length }) : "\u00a0")}</p>
       {asking && (
         <Confirm

@@ -10,6 +10,8 @@ import { pushHistory } from "./lib/history";
 import { LangContext, resolveLang, translate, type Key, type Values } from "./lib/i18n";
 import { shortcut } from "./lib/shortcuts";
 import { applyTheme } from "./lib/theme";
+import { useAnalysis } from "./lib/useAnalysis";
+import { AnalysisPage } from "./pages/AnalysisPage";
 import { FOOT, MAIN, type NavItem, type Page } from "./pages/nav";
 import { Overview, type Live } from "./pages/Overview";
 import { Processes } from "./pages/Processes";
@@ -30,6 +32,7 @@ export default function App() {
   const [live, setLive] = useState<Live | null>(null);
   const [details, setDetails] = useState<Details | null>(null);
   const [stamp, setStamp] = useState(0);
+  const analysis = useAnalysis();
   const lang = resolveLang(settings.language, navigator.language);
   const t = (key: Key, values?: Values) => translate(lang, key, values);
 
@@ -142,6 +145,8 @@ export default function App() {
             <Overview live={live} os={os} details={details} />
           ) : page === "processes" ? (
             <Processes info={info} stamp={stamp} />
+          ) : page === "analysis" ? (
+            <AnalysisPage info={info} disks={live?.sample.disks ?? []} analysis={analysis} onError={setError} />
           ) : page === "settings" ? (
             <SettingsPage
               version={info.version}

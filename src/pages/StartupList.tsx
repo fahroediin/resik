@@ -48,7 +48,7 @@ export function StartupList({ info, stamp }: { info: AppInfo; stamp: number }) {
           <span className="toolbar-end">
             <Button
               icon={ExternalLink}
-              onClick={() => api.openLoginItems().catch(() => setResult({ tone: "danger", text: t("loginItemsFailed") }))}
+              onClick={() => api.openMacSettings("login-items").catch(() => setResult({ tone: "danger", text: t("settingsFailed") }))}
             >
               {t("openLoginItems")}
             </Button>

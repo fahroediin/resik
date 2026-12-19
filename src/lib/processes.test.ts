@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ProcessRow } from "./api";
-import { arrange, visibleSlice } from "./processes";
+import { arrange } from "./processes";
+import { visibleSlice } from "./rows";
 import { shortcut } from "./shortcuts";
 
 const row = (pid: number, app: string, memory: number, extra: Partial<ProcessRow> = {}): ProcessRow => ({

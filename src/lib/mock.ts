@@ -1,5 +1,5 @@
 /** Sample data for layout work in a browser: ?os=linux, ?case=bad or ?case=empty. */
-import type { Api, Capabilities, Details, ProcessRow, Settings, StartupItem } from "./api";
+import type { AnalysisReport, Api, Capabilities, Details, ProcessRow, Settings, StartupItem } from "./api";
 
 const params = new URLSearchParams(location.search);
 const os = (params.get("os") ?? "windows") as Capabilities["os"];
@@ -45,6 +45,48 @@ let startup: StartupItem[] = [
   { name: "Steam", command: '"C:\\Program Files (x86)\\Steam\\steam.exe" -silent', enabled: false },
   { name: "SecurityHealth", command: "%windir%\\system32\\SecurityHealthSystray.exe", enabled: true, allUsers: true },
 ].map((item, i) => ({ allUsers: false, ...item, id: String(i), needsAdmin: !!item.allUsers && os === "windows" }));
+
+const folder = (name: string, gb: number, ...children: AnalysisReport["tree"][]) => ({ name, bytes: gb * GB, children });
+const slash = os === "windows" ? "\\" : "/";
+const base = os === "windows" ? "C:\\" : "/";
+const at = (...parts: string[]) => base + parts.join(slash);
+function report(): AnalysisReport {
+  const many = Array.from({ length: 120 }, (_, i) => folder(`proyek-dengan-nama-yang-lumayan-panjang-${i + 1}`, 0.3 - i / 800));
+  const tree = folder(
+    base,
+    425.3,
+    folder("Users", 251, folder("budi", 248, folder("AppData", 121, folder("Local", 98)), folder("Documents", 52, ...many))),
+    folder("Windows", 38.2, folder("WinSxS", 12.1)),
+    folder("Program Files", 61.4),
+  );
+  const empty = scenario === "empty";
+  const bigFiles: AnalysisReport["summary"]["bigFiles"] = [
+    { path: at("Users", "budi", "AppData", "Local", "Docker", "wsl", "disk", "docker_data.vhdx"), bytes: 37.8 * GB, kind: "dockerDisk" },
+    { path: at("pagefile.sys"), bytes: 13 * GB, kind: "pageFile" },
+    { path: at("Users", "budi", "Music", "iPhone17,1_26.1_23B85_Restore.ipsw"), bytes: 10.3 * GB, kind: "iosFirmware" },
+    { path: at("hiberfil.sys"), bytes: 6.3 * GB, kind: "hibernation" },
+    { path: at("Users", "budi", "Videos", "liburan.mkv"), bytes: 2.2 * GB, kind: "other" },
+  ];
+  return {
+    tree,
+    seconds: 112,
+    nodeModules: empty ? [] : many.map((p) => ({ path: at("Users", "budi", "Documents", p.name), bytes: p.bytes })),
+    summary: {
+      finishedAt: daysAgo(0),
+      root: base,
+      counted: tree.bytes,
+      uncounted: 16.2 * GB,
+      files: 2_412_338,
+      folders: 476_120,
+      unreadable: 312,
+      topFolders: tree.children,
+      bigFiles: empty ? [] : bigFiles,
+      nodeModulesBytes: 16.9 * GB,
+    },
+  };
+}
+let running = { on: false, seconds: 0 };
+let analysisHandler: Parameters<Api["onAnalysis"]>[0] = () => {};
 
 export const mock: Api = {
   appInfo: async () => ({
@@ -135,7 +177,30 @@ export const mock: Api = {
     startup = startup.map((s) => (s.id === id ? { ...s, enabled } : s));
     return { status: "done", result: null };
   },
-  openLoginItems: async () => {},
+  openMacSettings: async () => {},
+  onAnalysis: (handler) => {
+    analysisHandler = handler;
+    return () => {};
+  },
+  analyze: async (_, admin) => {
+    running = { on: true, seconds: 0 };
+    for (let i = 0; i < 6 && running.on; i++) {
+      await wait(500);
+      running.seconds += 19;
+      analysisHandler({ folders: admin && i < 2 ? 0 : i * 79_000, bytes: admin && i < 2 ? 0 : i * 70 * GB, seconds: running.seconds });
+    }
+    if (!running.on) return { status: "cancelled" };
+    running.on = false;
+    if (scenario === "bad") return { status: "failed", detail: "mock" };
+    return { status: "done", result: report() };
+  },
+  cancelAnalysis: async () => {
+    running.on = false;
+  },
+  lastAnalysis: async () => (scenario === "empty" ? null : { ...report().summary, finishedAt: daysAgo(1) }),
+  reveal: async () => {
+    if (scenario === "bad") throw new Error("mock");
+  },
   setWindowTheme: async () => {},
   openUrl: async (url) => void window.open(url, "_blank", "noopener"),
 };

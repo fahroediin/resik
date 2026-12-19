@@ -2,7 +2,14 @@ import { formatPercent } from "../lib/format";
 
 export const ALMOST_FULL = 85;
 
-export function Meter({ percent, label }: { percent: number; label: string }) {
+type Props = {
+  percent: number;
+  label: string;
+  /** A share or progress, where a high number is no warning. */
+  plain?: boolean;
+};
+
+export function Meter({ percent, label, plain }: Props) {
   return (
     <div
       className="meter"
@@ -12,7 +19,7 @@ export function Meter({ percent, label }: { percent: number; label: string }) {
       aria-valuemax={100}
       aria-valuenow={Math.round(percent)}
       aria-valuetext={formatPercent(percent)}
-      data-full={percent > ALMOST_FULL || undefined}
+      data-full={(!plain && percent > ALMOST_FULL) || undefined}
     >
       <div style={{ width: `${percent}%` }} />
     </div>

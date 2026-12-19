@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import type { Lang } from "./format";
 import type { ThemeSetting } from "./theme";
 
@@ -52,6 +52,36 @@ export type StartupItem = {
   allUsers: boolean;
   needsAdmin: boolean;
 };
+export type FolderNode = { name: string; bytes: number; children: FolderNode[] };
+export type FileKind =
+  | "hibernation"
+  | "pageFile"
+  | "dockerDisk"
+  | "virtualDisk"
+  | "iosFirmware"
+  | "diskImage"
+  | "memoryDump"
+  | "snapPackage"
+  | "other";
+export type AnalysisSummary = {
+  finishedAt: string;
+  root: string;
+  counted: number;
+  uncounted: number | null;
+  files: number;
+  folders: number;
+  unreadable: number;
+  topFolders: { name: string; bytes: number }[];
+  bigFiles: { path: string; bytes: number; kind: FileKind }[];
+  nodeModulesBytes: number;
+};
+export type AnalysisReport = {
+  summary: AnalysisSummary;
+  tree: FolderNode;
+  nodeModules: { path: string; bytes: number }[];
+  seconds: number;
+};
+export type AnalysisProgress = { folders: number; bytes: number; seconds: number };
 /** How an action ended that may need admin rights. */
 export type Answer<T> =
   | { status: "done"; result: T }
@@ -89,7 +119,13 @@ const tauri = {
   startupItems: () => invoke<StartupItem[]>("startup_items"),
   setStartup: (id: string, enabled: boolean, admin: boolean) =>
     invoke<Answer<null>>("set_startup", { id, enabled, admin }),
-  openLoginItems: () => invoke<void>("open_login_items"),
+  openMacSettings: (page: "login-items" | "full-disk-access") => invoke<void>("open_mac_settings", { page }),
+  analyze: (mount: string, admin: boolean) => invoke<Answer<AnalysisReport>>("analyze", { mount, admin }),
+  cancelAnalysis: () => invoke<void>("cancel_analysis"),
+  lastAnalysis: () => invoke<AnalysisSummary | null>("last_analysis"),
+  onAnalysis: (handler: (progress: AnalysisProgress) => void): (() => void) => subscribe("analysis", handler),
+  /** Shows the item in the file manager. */
+  reveal: (path: string) => revealItemInDir(path),
   /** Title bar and form controls follow the chosen theme. */
   setWindowTheme: (theme: ThemeSetting) => getCurrentWindow().setTheme(theme === "system" ? null : theme),
   openUrl: (url: string) => openUrl(url),

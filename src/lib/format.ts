@@ -51,6 +51,17 @@ export function formatUptime(seconds: number, lang: Lang): string {
   return parts.slice(0, 2).join(" ") || (lang === "id" ? "0 menit" : "0 minutes");
 }
 
+/** "1 menit 52 detik", "45 seconds". */
+export function formatDuration(seconds: number, lang: Lang): string {
+  const total = Math.max(0, Math.round(seconds));
+  const unit = (n: number, id: string, en: string) => (lang === "id" ? `${n} ${id}` : `${n} ${en}${n === 1 ? "" : "s"}`);
+  const [minutes, rest] = [Math.floor(total / 60), total % 60];
+  if (minutes === 0) return unit(rest, "detik", "second");
+  return [unit(minutes, "menit", "minute"), rest > 0 && unit(rest, "detik", "second")].filter(Boolean).join(" ");
+}
+
+export const formatCount = (n: number, lang: Lang) => n.toLocaleString(lang === "id" ? "id-ID" : "en-US");
+
 /** Calendar days from `from` to `to`. */
 export function daysBetween(from: Date, to: Date): number {
   const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000;

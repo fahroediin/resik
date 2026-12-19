@@ -156,7 +156,7 @@ select:hover {
   cursor: default;
 }
 
-.btn.btn-primary {
+.btn.btn-primary:not(:disabled) {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--on-accent);
@@ -417,11 +417,24 @@ select:hover {
 
 .tabs {
   display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
   gap: var(--sp-4);
   border-bottom: 1px solid var(--border);
 }
 
-.tabs button {
+.tabs [role="tablist"] {
+  display: flex;
+  gap: var(--sp-4);
+}
+
+.tabs-actions {
+  display: flex;
+  gap: var(--sp-2);
+  padding-bottom: var(--sp-2);
+}
+
+.tabs [role="tab"] {
   height: var(--ctl);
   margin-bottom: -1px;
   padding: 0;
@@ -432,7 +445,7 @@ select:hover {
   cursor: pointer;
 }
 
-.tabs button[aria-selected="true"] {
+.tabs [role="tab"][aria-selected="true"] {
   border-color: var(--accent);
   color: var(--text);
   font-weight: 600;
@@ -540,7 +553,7 @@ input::placeholder {
   overflow: hidden;
 }
 
-.process-table {
+.virtual-table {
   flex: 1;
 }
 
@@ -582,23 +595,69 @@ input::placeholder {
   grid-template-columns: minmax(0, 1fr) 96px 64px 80px 88px;
 }
 
-.process-table .table-row {
+.virtual-table .table-row {
   position: absolute;
   inset-inline: 0;
   cursor: default;
 }
 
-.process-table .table-row:hover {
+.virtual-table .table-row:hover {
   background: var(--bg);
 }
 
-.process-table .table-row[aria-selected="true"] {
+.virtual-table .table-row[aria-selected="true"] {
   background: var(--bg);
   box-shadow: inset 3px 0 var(--accent);
 }
 
 .process-table :is(.table-head, .table-row) > div:not(:first-child) {
   text-align: right;
+}
+
+.tree-table :is(.table-head, .table-row) {
+  grid-template-columns: minmax(0, 1fr) 120px 56px 80px;
+}
+
+.files-table :is(.table-head, .table-row) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 80px;
+}
+
+.modules-table :is(.table-head, .table-row) {
+  grid-template-columns: minmax(0, 1fr) 80px;
+}
+
+:is(.tree-table, .files-table, .modules-table) :is(.table-head, .table-row) > div:last-child,
+.tree-table :is(.table-head, .table-row) > div:nth-child(3) {
+  text-align: right;
+}
+
+.table .tree-toggle,
+.tree-gap {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+.tree-toggle {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-ctl);
+  background: none;
+  cursor: pointer;
+}
+
+.tree-toggle:hover {
+  background: var(--border);
+}
+
+.tree-table .cell-name {
+  gap: var(--sp-1);
+}
+
+.muted {
+  color: var(--text-muted);
 }
 
 .table-head button {

@@ -4,7 +4,7 @@ import { Button } from "../components/Button";
 import { ALMOST_FULL, Meter } from "../components/Meter";
 import { Sparkline } from "../components/Sparkline";
 import { Status, type Tone } from "../components/Status";
-import type { AppInfo, Cleanable, Details, Disk, Drive, Sample, Virus } from "../lib/api";
+import type { AnalysisSummary, AppInfo, Cleanable, Details, Disk, Drive, Sample, Virus } from "../lib/api";
 import { api } from "../lib/api";
 import { daysBetween, formatDay, formatPercent, formatSize, formatUptime } from "../lib/format";
 import { useText, type Key } from "../lib/i18n";
@@ -69,6 +69,7 @@ export function Overview({ live, os, details }: { live: Live | null; os: Os; det
             </div>
           </Fact>
         )}
+        <LastAnalysis />
         {sample && (
           <Fact name={t("uptime")}>
             <div className="fact-row">
@@ -192,6 +193,25 @@ function VirusPanel({ virus, os }: { virus?: Virus; os: Os }) {
         <p>{t("virusChecking")}</p>
       )}
     </div>
+  );
+}
+
+function LastAnalysis() {
+  const { t, lang } = useText();
+  const [last, setLast] = useState<AnalysisSummary | null>(null);
+  useEffect(() => {
+    api.lastAnalysis().then(setLast, () => {});
+  }, []);
+  if (!last) return null;
+  const day = formatDay(daysBetween(new Date(last.finishedAt), new Date()), lang);
+  const top = last.topFolders[0];
+  return (
+    <Fact name={t("lastAnalysis")}>
+      <div className="fact-row">
+        <span>{t("lastAnalysisText", { size: formatSize(last.counted, lang), disk: last.root, day })}</span>
+        {top && <p>{t("lastAnalysisTop", { name: top.name, size: formatSize(top.bytes, lang) })}</p>}
+      </div>
+    </Fact>
   );
 }
 
