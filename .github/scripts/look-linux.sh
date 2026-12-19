@@ -5,8 +5,9 @@ test -n "${CI:-}" || { echo "Only for CI." >&2; exit 1; }
 mkdir -p pictures
 if [ "${1:-}" != session ]; then
   sudo apt-get update -qq
-  sudo apt-get install -y -qq ./packages/*.deb policykit-1 policykit-1-gnome xvfb openbox xdotool imagemagick systemd-container dbus-x11 > /dev/null
-  sudo machinectl shell --setenv=CI=1 "$USER@.host" /bin/bash -c "cd '$PWD' && bash .github/scripts/look-linux.sh session > pictures/log.txt 2>&1" || true
+  sudo apt-get install -y -qq ./packages/*.deb policykit-1 policykit-1-gnome xvfb openbox xdotool imagemagick > /dev/null
+  sudo systemd-run --wait --pipe --quiet --uid="$USER" -p PAMName=login -p WorkingDirectory="$PWD" -E CI=1 \
+    /bin/bash .github/scripts/look-linux.sh session > pictures/log.txt 2>&1 || true
   cat pictures/log.txt
   grep -q '^ok: cancelled' pictures/log.txt
   exit
