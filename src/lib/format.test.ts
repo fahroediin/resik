@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatSize } from "./format";
+import { daysBetween, formatDay, formatPercent, formatSize, formatUptime } from "./format";
 
 describe("formatSize", () => {
   it("uses Indonesian decimal comma by default", () => {
@@ -23,5 +23,37 @@ describe("formatSize", () => {
   it("treats negative or invalid input as zero", () => {
     expect(formatSize(-5)).toBe("0 B");
     expect(formatSize(Number.NaN)).toBe("0 B");
+  });
+});
+
+describe("formatPercent", () => {
+  it("rounds and stays within 0 to 100", () => {
+    expect(formatPercent(22.6)).toBe("23%");
+    expect(formatPercent(120)).toBe("100%");
+    expect(formatPercent(Number.NaN)).toBe("0%");
+  });
+});
+
+describe("formatUptime", () => {
+  it("shows the two largest units", () => {
+    const s = 5 * 86400 + 22 * 3600 + 59 * 60;
+    expect(formatUptime(s, "id")).toBe("5 hari 22 jam");
+    expect(formatUptime(s, "en")).toBe("5 days 22 hours");
+    expect(formatUptime(3600 + 60, "en")).toBe("1 hour 1 minute");
+    expect(formatUptime(30, "id")).toBe("0 menit");
+  });
+});
+
+describe("days", () => {
+  const now = new Date(2026, 11, 19, 8, 0);
+  it("counts calendar days, not 24 hour blocks", () => {
+    expect(daysBetween(new Date(2026, 11, 18, 23, 0), now)).toBe(1);
+    expect(daysBetween(new Date(2026, 11, 19, 1, 0), now)).toBe(0);
+  });
+  it("names recent days", () => {
+    expect(formatDay(0, "id")).toBe("hari ini");
+    expect(formatDay(1, "id")).toBe("kemarin");
+    expect(formatDay(1, "en")).toBe("yesterday");
+    expect(formatDay(12, "en")).toBe("12 days ago");
   });
 });

@@ -1,7 +1,7 @@
 /* Design tokens: docs/specs/2026-12-18-resik-v1-design.md section 9.3.
    Contrast ratios are WCAG 2.x, measured against --surface. */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
 
   --bg: #f6f7f8;
   --surface: #ffffff;
@@ -15,7 +15,7 @@
   --border: #c9ced6;        /* decorative divider */
   --border-strong: #8a929c; /* 3.2:1, control edges */
 
-  --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font: "Segoe UI Variable Text", "Segoe UI", -apple-system, system-ui, sans-serif;
   --fs-caption: 12px;
   --fs-table: 13px;
   --fs-body: 14px;
@@ -35,20 +35,21 @@
   --motion: 140ms;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #14171b;
-    --surface: #1c2026;
-    --text: #e7e9ec;          /* 13.5:1 */
-    --text-muted: #a3abb6;    /* 7.1:1 */
-    --accent: #3fc1ae;        /* 7.4:1 */
-    --on-accent: #0b1f1c;
-    --ok: #4ade80;            /* 9.4:1 */
-    --warn: #f0a04b;          /* 7.7:1 */
-    --danger: #f07167;        /* 5.7:1 */
-    --border: #2e333b;
-    --border-strong: #6b7480; /* 3.5:1 */
-  }
+/* Set by src/lib/theme.ts, from the setting or the system. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #14171b;
+  --surface: #1c2026;
+  --text: #e7e9ec;          /* 13.5:1 */
+  --text-muted: #a3abb6;    /* 7.1:1 */
+  --accent: #3fc1ae;        /* 7.4:1 */
+  --on-accent: #0b1f1c;
+  --ok: #4ade80;            /* 9.4:1 */
+  --warn: #f0a04b;          /* 7.7:1 */
+  --danger: #f07167;        /* 5.7:1 */
+  --border: #2e333b;
+  --border-strong: #6b7480; /* 3.5:1 */
 }
 
 @media (prefers-reduced-motion: reduce) {

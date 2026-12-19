@@ -19,3 +19,39 @@ export function formatSize(bytes: number, lang: Lang = "id"): string {
   });
   return `${text} ${UNITS[unit]}`;
 }
+
+export function formatPercent(value: number): string {
+  const safe = Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0;
+  return `${Math.round(safe)}%`;
+}
+
+const TIME_UNITS = [
+  [86400, "hari", "day"],
+  [3600, "jam", "hour"],
+  [60, "menit", "minute"],
+] as const;
+
+/** Two largest units: "5 hari 22 jam", "1 hour 1 minute". */
+export function formatUptime(seconds: number, lang: Lang): string {
+  const parts: string[] = [];
+  let rest = Math.max(0, Math.floor(seconds));
+  for (const [size, id, en] of TIME_UNITS) {
+    const count = Math.floor(rest / size);
+    rest %= size;
+    if (count > 0) parts.push(lang === "id" ? `${count} ${id}` : `${count} ${en}${count === 1 ? "" : "s"}`);
+    else if (parts.length > 0) break;
+  }
+  return parts.slice(0, 2).join(" ") || (lang === "id" ? "0 menit" : "0 minutes");
+}
+
+/** Calendar days from `from` to `to`. */
+export function daysBetween(from: Date, to: Date): number {
+  const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000;
+  return Math.max(0, day(to) - day(from));
+}
+
+/** "hari ini", "kemarin", "12 hari yang lalu". */
+export function formatDay(daysAgo: number, lang: Lang): string {
+  const locale = lang === "id" ? "id-ID" : "en-US";
+  return new Intl.RelativeTimeFormat(locale, { numeric: "auto" }).format(-daysAgo, "day");
+}

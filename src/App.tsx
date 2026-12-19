@@ -1,12 +1,159 @@
+import { CircleAlert, Hammer } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import "./App.css";
+import { Button } from "./components/Button";
+import { Donate } from "./components/Donate";
+import { PageState } from "./components/PageState";
+import { Status } from "./components/Status";
+import { api, type AppInfo, type Details, type Settings } from "./lib/api";
+import { pushHistory } from "./lib/history";
+import { LangContext, resolveLang, translate, type Key, type Values } from "./lib/i18n";
+import { shortcut } from "./lib/shortcuts";
+import { applyTheme } from "./lib/theme";
+import { FOOT, MAIN, type NavItem, type Page } from "./pages/nav";
+import { Overview, type Live } from "./pages/Overview";
+import { SettingsPage } from "./pages/SettingsPage";
 
-function App() {
+const NO_DETAILS: Details = {
+  virus: { state: "unknown", realTime: false, definitionAgeDays: null, lastScan: null },
+  drives: [],
+};
+
+export default function App() {
+  const [info, setInfo] = useState<AppInfo | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [settings, setSettings] = useState<Settings>({ language: null, theme: "system" });
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [error, setError] = useState<Key | null>(null);
+  const [page, setPage] = useState<Page>("overview");
+  const [live, setLive] = useState<Live | null>(null);
+  const [details, setDetails] = useState<Details | null>(null);
+  const lang = resolveLang(settings.language, navigator.language);
+  const t = (key: Key, values?: Values) => translate(lang, key, values);
+
+  const load = useCallback(() => {
+    setFailed(false);
+    Promise.all([api.appInfo(), api.getSettings()]).then(
+      ([nextInfo, nextSettings]) => {
+        setInfo(nextInfo);
+        setSettings(nextSettings);
+      },
+      () => setFailed(true),
+    );
+  }, []);
+
+  const refresh = useCallback(() => {
+    setDetails(null);
+    api.systemDetails().then(setDetails, () => setDetails(NO_DETAILS));
+  }, []);
+
+  useEffect(load, [load]);
+  useEffect(refresh, [refresh]);
+  useEffect(
+    () =>
+      api.onSample((sample) =>
+        setLive((old) => ({
+          sample,
+          cpu: pushHistory(old?.cpu ?? [], sample.cpu),
+          memory: pushHistory(old?.memory ?? [], (sample.memoryUsed / sample.memoryTotal) * 100),
+        })),
+      ),
+    [],
+  );
+
+  useEffect(() => {
+    api.setWindowTheme(settings.theme).catch(() => {});
+    return applyTheme(settings.theme);
+  }, [settings.theme]);
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+
+  const os = info?.capabilities.os;
+  useEffect(() => {
+    if (!os) return;
+    const onKey = (e: KeyboardEvent) => {
+      const action = shortcut(e, os);
+      if (!action) return;
+      // Also keeps Ctrl+R from reloading the web view.
+      e.preventDefault();
+      if ("page" in action) setPage(MAIN[action.page].page);
+      else refresh();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [os, refresh]);
+
+  useEffect(() => {
+    if (!error) return;
+    const timer = setTimeout(() => setError(null), 5000);
+    return () => clearTimeout(timer);
+  }, [error]);
+
+  function change(next: Settings) {
+    setSettings(next);
+    api.saveSettings(next).then(
+      () => setSaveFailed(false),
+      () => setSaveFailed(true),
+    );
+  }
+
+  if (failed) {
+    return (
+      <PageState icon={CircleAlert} title={t("connectFailed")} action={<Button onClick={load}>{t("retry")}</Button>} />
+    );
+  }
+  if (!info || !os) return null;
+
+  const item = ({ page: target, icon: Icon }: NavItem) => (
+    <button
+      key={target}
+      type="button"
+      className="nav-item"
+      aria-current={page === target ? "page" : undefined}
+      onClick={() => setPage(target)}
+    >
+      <Icon size={16} aria-hidden />
+      {t(target)}
+    </button>
+  );
+
   return (
-    <main className="placeholder">
-      <h1>Resik</h1>
-      <p>Versi 1.0.0 dalam pengembangan.</p>
-    </main>
+    <LangContext value={lang}>
+      <div className="app">
+        <nav aria-label={t("navMain")}>
+          <div className="brand">Resik</div>
+          {MAIN.map(item)}
+          <div className="nav-foot">
+            {FOOT.map(item)}
+            <Donate onError={setError} />
+          </div>
+        </nav>
+        <main>
+          <header>
+            <h1>{t(page)}</h1>
+            <span>{t(info.admin ? "adminYes" : "adminNo")}</span>
+          </header>
+          {page === "overview" ? (
+            <Overview live={live} os={os} details={details} />
+          ) : page === "settings" ? (
+            <SettingsPage
+              version={info.version}
+              settings={settings}
+              saveFailed={saveFailed}
+              onChange={change}
+              onError={setError}
+            />
+          ) : (
+            <PageState icon={Hammer} title={t("notReady", { page: t(page) })} hint={t("notReadyHint")} />
+          )}
+        </main>
+        {error && (
+          <div className="toast" role="alert">
+            <Status tone="danger">{t(error)}</Status>
+          </div>
+        )}
+      </div>
+    </LangContext>
   );
 }
-
-export default App;
