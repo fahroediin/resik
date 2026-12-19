@@ -1,6 +1,7 @@
 //! Platform layer (design 7.1). Everything that differs per OS lives behind
 //! this module; the rest of the app asks `capabilities()` instead of guessing.
 
+use crate::processes::{End, Raw};
 use serde::{Deserialize, Serialize};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -132,6 +133,84 @@ pub fn is_admin() -> bool {
     unsafe { libc::geteuid() == 0 }
 }
 
+/// Every process the OS tells about, without the idle one.
+pub fn processes() -> Vec<Raw> {
+    imp::processes()
+}
+
+/// End each process that still has this pid and start time. One that has
+/// already finished counts as ended. Answers come in the same order.
+#[cfg(windows)]
+pub fn end_processes(targets: &[(u32, u64)]) -> Vec<End> {
+    targets.iter().map(|(pid, started)| imp::end_process(*pid, *started)).collect()
+}
+
+/// Asks first, so an app can save its work, and forces what is still there after 3 s.
+#[cfg(unix)]
+pub fn end_processes(targets: &[(u32, u64)]) -> Vec<End> {
+    use std::time::{Duration, Instant};
+    let alive = |(pid, started): &(u32, u64)| imp::process_started(*pid) == Some(*started);
+    let signal = |target: &(u32, u64), signal: i32| -> End {
+        if !alive(target) {
+            return End::Ended;
+        }
+        // SAFETY: kill takes plain numbers; the pid was just matched to a live process.
+        if unsafe { libc::kill(target.0 as libc::pid_t, signal) } == 0 {
+            return End::Ended;
+        }
+        match io::Error::last_os_error().raw_os_error() {
+            Some(libc::ESRCH) => End::Ended,
+            Some(libc::EPERM) => End::Denied,
+            _ => End::Failed,
+        }
+    };
+    let mut results: Vec<End> = targets.iter().map(|t| signal(t, libc::SIGTERM)).collect();
+    let waiting = |results: &[End]| targets.iter().zip(results).any(|(t, r)| *r == End::Ended && alive(t));
+    let deadline = Instant::now() + Duration::from_secs(3);
+    while waiting(&results) && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    for (target, result) in targets.iter().zip(results.iter_mut()) {
+        if *result == End::Ended && alive(target) {
+            *result = signal(target, libc::SIGKILL);
+        }
+    }
+    results
+}
+
+/// `/proc/<pid>/stat`. Kept here, not in linux.rs, so it is tested on every host.
+#[cfg(any(target_os = "linux", test))]
+#[derive(Debug, PartialEq, Eq)]
+struct ProcStat {
+    name: String,
+    state: char,
+    parent: u32,
+    /// User and system time, in clock ticks.
+    cpu_ticks: u64,
+    started: u64,
+}
+
+#[cfg(any(target_os = "linux", test))]
+fn parse_proc_stat(text: &str) -> Option<ProcStat> {
+    // The name may hold spaces and brackets, so it ends at the last one.
+    let (open, close) = (text.find('(')?, text.rfind(')')?);
+    let rest: Vec<&str> = text.get(close + 1..)?.split_whitespace().collect();
+    let number = |i: usize| rest.get(i)?.parse::<u64>().ok();
+    Some(ProcStat {
+        name: text.get(open + 1..close)?.into(),
+        state: rest.first()?.chars().next()?,
+        parent: number(1)? as u32,
+        cpu_ticks: number(11)? + number(12)?,
+        started: number(19)?,
+    })
+}
+
+/// "/Applications/Safari.app/Contents/..." belongs to "Safari"; the outermost bundle counts.
+#[cfg(any(target_os = "macos", test))]
+fn app_bundle(exe: &str) -> Option<&str> {
+    exe.split('/').find_map(|part| part.strip_suffix(".app")).filter(|name| !name.is_empty())
+}
+
 /// The file to run with admin rights (the AppImage itself on Linux).
 pub fn elevation_exe() -> io::Result<PathBuf> {
     imp::elevation_exe()
@@ -240,5 +319,21 @@ mod tests {
     #[test]
     fn applescript_string_quoting() {
         assert_eq!(applescript_string(r#"a"b\c"#), r#""a\"b\\c""#);
+    }
+
+    #[test]
+    fn proc_stat_survives_odd_names() {
+        let text = "812 (tmux: (srv) x) S 1 812 812 0 -1 4194304 1 2 3 4 70 30 0 0 20 0 1 0 5544 1000 200";
+        let expected = ProcStat { name: "tmux: (srv) x".into(), state: 'S', parent: 1, cpu_ticks: 100, started: 5544 };
+        assert_eq!(parse_proc_stat(text), Some(expected));
+        assert_eq!(parse_proc_stat("812 (cut"), None);
+        assert_eq!(parse_proc_stat(""), None);
+    }
+
+    #[test]
+    fn helpers_belong_to_the_outermost_bundle() {
+        let helper = "/Applications/Google Chrome.app/Contents/Frameworks/Helper.app/Contents/MacOS/Helper";
+        assert_eq!(app_bundle(helper), Some("Google Chrome"));
+        assert_eq!(app_bundle("/usr/sbin/cron"), None);
     }
 }

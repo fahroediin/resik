@@ -1,7 +1,9 @@
-use super::{Capabilities, Launch, VirusEngine, applescript_string, sh_quote};
+use super::{Capabilities, Launch, VirusEngine, app_bundle, applescript_string, sh_quote};
+use crate::processes::Raw;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use sysinfo::{Pid, ProcessRefreshKind, ProcessStatus, ProcessesToUpdate, System, UpdateKind};
 
 pub fn capabilities() -> Capabilities {
     Capabilities {
@@ -41,4 +43,42 @@ pub fn launch_elevated(exe: &Path, args: &[String]) -> io::Result<Launch> {
         return Ok(Launch::Cancelled);
     }
     Ok(Launch::Exited(output.status.code().unwrap_or(1).max(1)))
+}
+
+fn read_processes(which: ProcessesToUpdate<'_>, what: ProcessRefreshKind) -> Vec<Raw> {
+    let Ok(mut system) = System::new() else { return vec![] };
+    system.refresh_processes_specifics(which, true, what);
+    system
+        .processes()
+        .values()
+        .filter(|p| p.status() != ProcessStatus::Zombie)
+        .map(|p| {
+            let exe = p.exe().map(|e| e.to_string_lossy().into_owned()).unwrap_or_default();
+            let name = p.name().to_string_lossy().into_owned();
+            let name = if name.is_empty() { format!("pid {}", p.pid()) } else { name };
+            let disk = p.disk_usage();
+            Raw {
+                pid: p.pid().as_u32(),
+                parent: p.parent().map_or(0, Pid::as_u32),
+                app: app_bundle(&exe).map(String::from).unwrap_or_else(|| name.clone()),
+                name,
+                memory: p.memory(),
+                cpu_time: std::time::Duration::from_millis(p.accumulated_cpu_time()),
+                io: disk.total_read_bytes.saturating_add(disk.total_written_bytes),
+                started: p.start_time(),
+            }
+        })
+        .filter(|p| p.pid != 0)
+        .collect()
+}
+
+pub fn processes() -> Vec<Raw> {
+    let what = ProcessRefreshKind::nothing().with_cpu().with_memory().with_disk_usage().with_exe(UpdateKind::Always);
+    read_processes(ProcessesToUpdate::All, what)
+}
+
+pub fn process_started(pid: u32) -> Option<u64> {
+    let pids = [Pid::from_u32(pid)];
+    let found = read_processes(ProcessesToUpdate::Some(&pids), ProcessRefreshKind::nothing());
+    found.into_iter().find(|p| p.pid == pid).map(|p| p.started)
 }

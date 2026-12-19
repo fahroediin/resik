@@ -49,12 +49,16 @@ impl Job {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ElevatedAction {
     Noop,
+    EndProcesses,
+    StartupSet,
 }
 
 impl ElevatedAction {
     fn from_name(name: &str) -> Option<Self> {
         match name {
             "noop" => Some(Self::Noop),
+            "end-processes" => Some(Self::EndProcesses),
+            "startup-set" => Some(Self::StartupSet),
             _ => None,
         }
     }
@@ -62,6 +66,8 @@ impl ElevatedAction {
     pub fn name(self) -> &'static str {
         match self {
             Self::Noop => "noop",
+            Self::EndProcesses => "end-processes",
+            Self::StartupSet => "startup-set",
         }
     }
 }
@@ -216,6 +222,13 @@ mod tests {
             p(&["--elevated", "noop", "--user-data", DATA, "--id", ID]),
             Ok(Mode::Elevated(_))
         ));
+    }
+
+    #[test]
+    fn every_elevated_action_parses_back_from_its_name() {
+        for action in [ElevatedAction::Noop, ElevatedAction::EndProcesses, ElevatedAction::StartupSet] {
+            assert_eq!(ElevatedAction::from_name(action.name()), Some(action));
+        }
     }
 
     // T-05: anything outside the allowlist never runs with admin rights.

@@ -10,8 +10,10 @@
 use crate::cli::{ElevatedAction, ElevatedArgs, RequestId};
 use crate::paths::{APP_ID, Os};
 use crate::platform::{self, Launch, is_link_like};
+use crate::processes::{self, Target};
+use crate::startup;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::fmt;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
@@ -58,6 +60,13 @@ pub enum Outcome {
     Done(Value),
     Cancelled,
     Failed(String),
+}
+
+/// Payload of `startup-set`.
+#[derive(Serialize, Deserialize)]
+pub struct StartupSwitch {
+    pub id: String,
+    pub enabled: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -184,6 +193,19 @@ pub fn new_request(data: &Path, action: ElevatedAction, payload: &Value) -> Resu
 fn run_action(action: ElevatedAction, payload: Value) -> ResponseFile {
     match action {
         ElevatedAction::Noop => ResponseFile::Ok { result: payload },
+        ElevatedAction::EndProcesses => match serde_json::from_value::<Vec<Target>>(payload) {
+            Ok(targets) => ResponseFile::Ok { result: json!(processes::end(&targets)) },
+            Err(e) => ResponseFile::Error { message: e.to_string() },
+        },
+        ElevatedAction::StartupSet => {
+            let result = serde_json::from_value::<StartupSwitch>(payload)
+                .map_err(|e| e.to_string())
+                .and_then(|s| startup::set_as_admin(&s.id, s.enabled).map_err(|e| e.to_string()));
+            match result {
+                Ok(()) => ResponseFile::Ok { result: Value::Null },
+                Err(message) => ResponseFile::Error { message },
+            }
+        }
     }
 }
 
@@ -415,5 +437,18 @@ mod tests {
     #[cfg(unix)]
     fn make_dir_link(target: &std::path::Path, link: &std::path::Path) {
         std::os::unix::fs::symlink(target, link).unwrap();
+    }
+
+    #[test]
+    fn admin_actions_check_their_payload_again() {
+        let refused = |action, payload| matches!(run_action(action, payload), ResponseFile::Error { .. });
+        assert!(refused(ElevatedAction::EndProcesses, json!({"pid": 4})));
+        assert!(refused(ElevatedAction::StartupSet, json!({"id": "../../x", "enabled": false})));
+
+        // This test's own process is locked, whatever the request says.
+        let me = processes::Watch::new().sample().into_iter().find(|p| p.pid == std::process::id()).unwrap();
+        let payload = json!([{ "pid": me.pid, "started": me.started }]);
+        let ResponseFile::Ok { result } = run_action(ElevatedAction::EndProcesses, payload) else { panic!() };
+        assert_eq!((&result["locked"], &result["ended"]), (&json!(1), &json!(0)));
     }
 }

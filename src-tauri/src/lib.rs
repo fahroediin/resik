@@ -13,10 +13,12 @@ mod monitor;
 mod paths;
 #[allow(dead_code)]
 mod platform;
+mod processes;
 #[allow(dead_code)]
 mod scan;
 #[allow(dead_code)]
 mod settings;
+mod startup;
 mod storage;
 mod window;
 

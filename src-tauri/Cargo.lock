@@ -2657,6 +2657,7 @@ dependencies = [
  "tempfile",
  "uuid",
  "windows-sys 0.101.0",
+ "winreg",
 ]
 
 [[package]]

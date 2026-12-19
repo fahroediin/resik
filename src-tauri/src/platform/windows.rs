@@ -1,4 +1,5 @@
 use super::{Capabilities, DiskSpace, Launch, VirusEngine, quote_windows_arg};
+use crate::processes::{End, Raw};
 use std::ffi::OsStr;
 use std::io;
 use std::os::windows::ffi::OsStrExt;
@@ -132,4 +133,114 @@ pub fn launch_elevated(exe: &Path, args: &[String]) -> io::Result<Launch> {
         CloseHandle(info.hProcess);
     }
     Ok(Launch::Exited(code as i32))
+}
+
+/// One call returns every process, protected ones included, with the private
+/// working set that Task Manager shows as memory.
+pub fn processes() -> Vec<Raw> {
+    use windows_sys::Wdk::System::SystemInformation::NtQuerySystemInformation;
+    use windows_sys::Win32::System::WindowsProgramming::SYSTEM_PROCESS_INFORMATION;
+    const SYSTEM_PROCESS_INFORMATION_CLASS: i32 = 5;
+    const STATUS_INFO_LENGTH_MISMATCH: i32 = 0xC000_0004_u32 as i32;
+
+    // u64 elements, because the records must be 8-byte aligned.
+    let mut buffer: Vec<u64> = vec![0; 64 * 1024];
+    let mut status = STATUS_INFO_LENGTH_MISMATCH;
+    for _ in 0..8 {
+        let mut needed = 0u32;
+        // SAFETY: the buffer is writable for the length passed.
+        status = unsafe {
+            NtQuerySystemInformation(
+                SYSTEM_PROCESS_INFORMATION_CLASS,
+                buffer.as_mut_ptr().cast(),
+                (buffer.len() * 8) as u32,
+                &mut needed,
+            )
+        };
+        if status != STATUS_INFO_LENGTH_MISMATCH {
+            break;
+        }
+        // Some room to spare: the list can grow between two calls.
+        buffer = vec![0; needed as usize / 8 + 16 * 1024];
+    }
+    if status < 0 {
+        return vec![];
+    }
+
+    let mut out = vec![];
+    let mut at = buffer.as_ptr().cast::<u8>();
+    loop {
+        // SAFETY: the kernel wrote a chain of records into the buffer, each at the
+        // offset named by the one before; names point into the same buffer.
+        let (info, name) = unsafe {
+            let info = &*at.cast::<SYSTEM_PROCESS_INFORMATION>();
+            let name = if info.ImageName.Buffer.is_null() {
+                String::new()
+            } else {
+                let length = usize::from(info.ImageName.Length) / 2;
+                String::from_utf16_lossy(std::slice::from_raw_parts(info.ImageName.Buffer, length))
+            };
+            (info, name)
+        };
+        // Start of this block: private working set, two counters, cycles, then three times.
+        let head = |i: usize| u64::from_ne_bytes(info.Reserved1[i * 8..i * 8 + 8].try_into().unwrap());
+        // Read and written bytes follow three operation counts.
+        let io = (info.Reserved7[3] as u64).saturating_add(info.Reserved7[4] as u64);
+        let pid = info.UniqueProcessId as usize as u32;
+        // Pid 0 is the idle time; without threads it has ended but is still held open.
+        if pid != 0 && !name.is_empty() && (info.NumberOfThreads > 0 || info.WorkingSetSize > 0) {
+            out.push(Raw {
+                pid,
+                parent: info.Reserved2 as usize as u32,
+                app: name.clone(),
+                name,
+                memory: head(0),
+                started: head(3),
+                cpu_time: std::time::Duration::from_nanos(head(4).saturating_add(head(5)).saturating_mul(100)),
+                io,
+            });
+        }
+        if info.NextEntryOffset == 0 {
+            return out;
+        }
+        // SAFETY: the offset leads to the next record inside the buffer.
+        at = unsafe { at.add(info.NextEntryOffset as usize) };
+    }
+}
+
+pub fn end_process(pid: u32, started: u64) -> End {
+    use windows_sys::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_INVALID_PARAMETER, FILETIME, STILL_ACTIVE};
+    use windows_sys::Win32::System::Threading::{
+        GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, TerminateProcess,
+    };
+    // SAFETY: the handle is checked before use and closed once; the out pointers
+    // are valid. While the handle is open the pid cannot be reused, so the
+    // process compared by start time is the one that is ended.
+    unsafe {
+        let handle = OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            return match GetLastError() {
+                ERROR_INVALID_PARAMETER => End::Ended, // no such process
+                ERROR_ACCESS_DENIED => End::Denied,
+                _ => End::Failed,
+            };
+        }
+        let mut times: [FILETIME; 4] = std::mem::zeroed();
+        let [created, exited, kernel, user] = &mut times;
+        let mut code = 0;
+        let same = |c: &FILETIME| (u64::from(c.dwHighDateTime) << 32 | u64::from(c.dwLowDateTime)) == started;
+        let result = if GetProcessTimes(handle, created, exited, kernel, user) == 0
+            || GetExitCodeProcess(handle, &mut code) == 0
+        {
+            End::Failed
+        } else if !same(created) || code != STILL_ACTIVE as u32 || TerminateProcess(handle, 1) != 0 {
+            End::Ended
+        } else if GetLastError() == ERROR_ACCESS_DENIED {
+            End::Denied
+        } else {
+            End::Failed
+        };
+        CloseHandle(handle);
+        result
+    }
 }
