@@ -13,7 +13,12 @@ export type Capabilities = {
   startupToggle: boolean;
 };
 export type AppInfo = { version: string; admin: boolean; capabilities: Capabilities };
-export type Settings = { language: Lang | null; theme: ThemeSetting };
+export type Settings = {
+  language: Lang | null;
+  theme: ThemeSetting;
+  /** Ids ticked on the cleaner page; null = the default choice. */
+  cleanTargets: string[] | null;
+};
 export type Disk = { name: string; mount: string; total: number; free: number; system: boolean };
 export type Sample = {
   cpu: number;
@@ -87,6 +92,26 @@ export type Answer<T> =
   | { status: "done"; result: T }
   | { status: "denied" | "cancelled" }
   | { status: "failed"; detail: string };
+export type CleanGroup = "system" | "browser" | "app" | "developer" | "trash";
+export type CleanItem = {
+  id: string;
+  group: CleanGroup;
+  /** null when only an admin or the tool itself can tell. */
+  bytes: number | null;
+  admin: boolean;
+  selectAll: boolean;
+  state: "ready" | "empty" | "running";
+};
+export type CleanOutcome = {
+  id: string;
+  status: "cleaned" | "running" | "cancelled" | "failed";
+  freed: number | null;
+  deleted: number;
+  skipped: number;
+  detail?: string;
+};
+export type CleanReport = { targets: CleanOutcome[]; adminCancelled: boolean };
+export type CleanProgress = { files: number; bytes: number; seconds: number };
 export type Details = { virus: Virus; drives: Drive[] };
 
 function subscribe<T>(event: string, handler: (payload: T) => void): () => void {
@@ -103,6 +128,10 @@ const tauri = {
   systemDetails: () => invoke<Details>("system_details"),
   lastCleanable: () => invoke<Cleanable | null>("last_cleanable"),
   measureCleanable: () => invoke<Cleanable>("measure_cleanable"),
+  cleanItems: () => invoke<CleanItem[]>("clean_items"),
+  clean: (ids: string[]) => invoke<CleanReport>("clean", { ids }),
+  cancelClean: () => invoke<void>("cancel_clean"),
+  onCleaning: (handler: (progress: CleanProgress) => void): (() => void) => subscribe("cleaning", handler),
   /** Returns the function that stops listening. */
   onSample: (handler: (sample: Sample) => void): (() => void) => subscribe("sample", handler),
   /** The list is only read while someone listens. */

@@ -1,5 +1,5 @@
 /** Sample data for layout work in a browser: ?os=linux, ?case=bad or ?case=empty. */
-import type { AnalysisReport, Api, Capabilities, Details, ProcessRow, Settings, StartupItem } from "./api";
+import type { AnalysisReport, Api, Capabilities, CleanItem, Details, ProcessRow, Settings, StartupItem } from "./api";
 
 const params = new URLSearchParams(location.search);
 const os = (params.get("os") ?? "windows") as Capabilities["os"];
@@ -8,7 +8,7 @@ const GB = 1024 ** 3;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
 
-let settings: Settings = { language: null, theme: "system" };
+let settings: Settings = { language: null, theme: "system", cleanTargets: null };
 let tick = 0;
 
 const defender = { realTime: true, definitionAgeDays: 0, lastScan: daysAgo(1) };
@@ -85,6 +85,45 @@ function report(): AnalysisReport {
     },
   };
 }
+const target = (id: string, group: CleanItem["group"], mb: number | null, more: Partial<CleanItem> = {}): CleanItem => ({
+  id,
+  group,
+  bytes: mb === null ? null : mb * MB,
+  admin: false,
+  selectAll: group !== "trash",
+  state: mb === 0 || scenario === "empty" ? "empty" : "ready",
+  ...more,
+});
+const shared = [
+  target("chrome", "browser", 1467, scenario === "empty" ? {} : { state: "running" }),
+  target("edge", "browser", 304),
+  target("firefox", "browser", 512),
+  target("vscode", "app", 366),
+  target("spotify", "app", 1210),
+  target("npm", "developer", 213),
+  target("pnpm", "developer", null),
+  target("gradle", "developer", 3791),
+];
+const admin = { admin: true };
+let cleanable: CleanItem[] =
+  os === "windows"
+    ? [
+        target("user-temp", "system", 1528),
+        target("windows-temp", "system", null, admin),
+        target("windows-update", "system", 263, admin),
+        target("delivery-optimization", "system", null, admin),
+        target("crash-dumps", "system", 0),
+        target("memory-dump", "system", 912, admin),
+        target("thumbnails", "system", 432),
+        ...shared,
+        target("recycle-bin", "trash", 2048),
+      ]
+    : os === "macos"
+      ? [target("user-logs", "system", 85), ...shared, target("xcode-derived-data", "developer", 9211), target("trash", "trash", 2048)]
+      : [target("thumbnails", "system", 120), target("apt", "system", 640, admin), target("journal", "system", null, admin), ...shared, target("trash", "trash", 2048)];
+let sweeping = false;
+let cleanHandler: Parameters<Api["onCleaning"]>[0] = () => {};
+
 let running = { on: false, seconds: 0 };
 let analysisHandler: Parameters<Api["onAnalysis"]>[0] = () => {};
 
@@ -120,6 +159,38 @@ export const mock: Api = {
     await wait(1500);
     if (scenario === "bad") throw new Error("mock");
     return { finishedAt: new Date().toISOString(), bytes: 8.3 * GB };
+  },
+  cleanItems: async () => {
+    await wait(700);
+    if (scenario === "bad" && tick % 2) throw new Error("mock");
+    return cleanable;
+  },
+  onCleaning: (handler) => {
+    cleanHandler = handler;
+    return () => {};
+  },
+  clean: async (ids) => {
+    sweeping = true;
+    const targets: Awaited<ReturnType<Api["clean"]>>["targets"] = [];
+    let files = 0;
+    let bytes = 0;
+    for (const [i, id] of ids.entries()) {
+      const item = cleanable.find((c) => c.id === id)!;
+      if (sweeping) await wait(400);
+      const status = !sweeping || (scenario === "bad" && item.admin) ? "cancelled" : scenario === "bad" && i === 1 ? "failed" : "cleaned";
+      const done = status === "cleaned";
+      targets.push({ id, status, freed: done ? item.bytes : 0, deleted: done ? 900 : 0, skipped: done && i === 0 ? 1234 : 0 });
+      if (done) {
+        files += 900;
+        bytes += item.bytes ?? 0;
+        cleanable = cleanable.map((c) => (c.id === id ? { ...c, bytes: 0, state: "empty" } : c));
+      }
+      cleanHandler({ files, bytes, seconds: i + 1 });
+    }
+    return { targets, adminCancelled: scenario === "bad" && targets.some((r) => r.status === "cancelled") };
+  },
+  cancelClean: async () => {
+    sweeping = false;
   },
   onSample: (handler) => {
     const win = os === "windows";

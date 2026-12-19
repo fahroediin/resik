@@ -1,4 +1,4 @@
-import { RotateCcw } from "lucide-react";
+import { Brush, RotateCcw } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button } from "../components/Button";
 import { ALMOST_FULL, Meter } from "../components/Meter";
@@ -15,7 +15,9 @@ type Os = AppInfo["capabilities"]["os"];
 const RESTART_AFTER = 7 * 86400;
 const used = (d: Disk) => ((d.total - d.free) / d.total) * 100;
 
-export function Overview({ live, os, details }: { live: Live | null; os: Os; details: Details | null }) {
+type Props = { live: Live | null; os: Os; details: Details | null; onOpenCleaner: () => void };
+
+export function Overview({ live, os, details, onOpenCleaner }: Props) {
   const { t, lang } = useText();
   const sample = live?.sample;
   const disk = sample?.disks.find((d) => d.system);
@@ -46,7 +48,7 @@ export function Overview({ live, os, details }: { live: Live | null; os: Os; det
       </section>
 
       <section className="panels">
-        <CleanPanel />
+        <CleanPanel onOpen={onOpenCleaner} />
         <VirusPanel virus={details?.virus} os={os} />
       </section>
 
@@ -98,7 +100,7 @@ function Metric({ name, figure, note, children }: MetricProps) {
   );
 }
 
-function CleanPanel() {
+function CleanPanel({ onOpen }: { onOpen: () => void }) {
   const { t, lang } = useText();
   const [last, setLast] = useState<Cleanable | null>(null);
   const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
@@ -132,9 +134,15 @@ function CleanPanel() {
             <p>{day ? t("cleanMeasured", { day }) : t("cleanNeverHint")}</p>
           )}
         </div>
-        <Button icon={RotateCcw} disabled={state === "busy"} onClick={measure}>
-          {t(state === "busy" ? "measuring" : last ? "measureAgain" : "measure")}
-        </Button>
+        {last ? (
+          <Button icon={Brush} onClick={onOpen}>
+            {t("openCleaner")}
+          </Button>
+        ) : (
+          <Button icon={RotateCcw} disabled={state === "busy"} onClick={measure}>
+            {t(state === "busy" ? "measuring" : "measure")}
+          </Button>
+        )}
       </div>
     </div>
   );

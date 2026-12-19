@@ -459,6 +459,8 @@ select:hover {
 }
 
 .toolbar-end {
+  display: flex;
+  gap: var(--sp-2);
   margin-left: auto;
 }
 
@@ -688,6 +690,99 @@ input::placeholder {
 .startup-table .table-row + .table-row {
   height: calc(var(--ctl) + 1px);
   border-top: 1px solid var(--border);
+}
+
+.clean-table,
+.result-table {
+  flex: 0 1 auto;
+}
+
+.clean-table .table-row {
+  grid-template-columns: 16px 132px minmax(0, 1fr) 154px 64px;
+  cursor: pointer;
+}
+
+.clean-table .table-row:hover {
+  background: var(--bg);
+}
+
+.clean-table .table-row[data-off] {
+  background: none;
+  cursor: default;
+}
+
+.clean-table .table-row:has(:focus-visible) {
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+.result-table .table-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 72px;
+}
+
+:is(.clean-table, .result-table) .table-row > div:last-child {
+  text-align: right;
+}
+
+:is(.clean-table, .result-table) .status {
+  display: flex;
+  align-items: center;
+}
+
+:is(.clean-table, .result-table) .status svg {
+  margin-top: 0;
+}
+
+:is(.clean-table, .result-table) .status > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.clean-group {
+  display: flex;
+  align-items: center;
+  height: var(--ctl);
+  padding: 0 var(--sp-3);
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  font-size: var(--fs-caption);
+}
+
+[role="group"] + [role="group"] > .clean-group {
+  border-top: 1px solid var(--border);
+}
+
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  height: var(--ctl);
+  padding: 0 var(--sp-3);
+  cursor: pointer;
+}
+
+input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.clean-list {
+  max-height: 220px;
+  margin: var(--sp-4) 0 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-ctl);
+  font-size: var(--fs-table);
+  list-style: none;
+  overflow-y: auto;
+}
+
+.clean-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding: var(--sp-1) var(--sp-3);
 }
 
 .table .cell-name {

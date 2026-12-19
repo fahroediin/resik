@@ -146,6 +146,8 @@ Navigasi kiri, enam halaman. Urutan menu = urutan prioritas pengguna. Tabel di 6
   - Developer di ketiga OS: npm, pip, Yarn, pnpm (`pnpm store prune`), Gradle caches, NuGet http-cache, Homebrew (`brew cleanup`, macOS dan Linux bila ada).
   - Recycle Bin / Trash: tidak pernah ikut "pilih semua".
 - Tombol "Bersihkan (X GB)" membuka dialog konfirmasi berisi daftar yang dipilih dan totalnya.
+- Pilihan disimpan di pengaturan, kecuali Recycle Bin / Trash. Pilihan awal: semua yang tidak butuh admin, di luar kelompok Developer.
+- Selama berjalan: jumlah file, ukuran, waktu, dan tombol Hentikan. Target admin didahulukan; bila izinnya dibatalkan, target lain tetap dibersihkan.
 - Hasil: per target, ukuran dibebaskan dan jumlah file yang dilewati karena sedang dipakai.
 - Setiap pembersihan ditulis ke log (7.4).
 
@@ -215,6 +217,10 @@ Navigasi kiri, enam halaman. Urutan menu = urutan prioritas pengguna. Tabel di 6
 - Symlink, junction, dan mount point tidak pernah diikuti dan tidak dihapus.
 - Folder target sendiri tidak dihapus, hanya isinya; subfolder dihapus hanya bila sudah kosong.
 - File yang terkunci atau tanpa izin dilewati dan dihitung.
+- Path juga diperiksa di lokasi sebenarnya (setelah semua tautan di tengah jalan diurai), bukan hanya dari tulisannya.
+- Windows: file dihapus lewat handle yang lokasi aslinya sudah dipastikan ada di dalam folder target, karena `C:\Windows\Temp` bisa ditulisi semua pengguna dan foldernya bisa ditukar dengan junction di antara pemeriksaan dan penghapusan. macOS dan Linux: target admin hanya berupa perintah resmi.
+- Proses admin hanya menerima id target yang memang butuh admin. Folder sistem ditanyakan ke Windows, dan perintah admin hanya diambil dari folder sistem, bukan dari variabel lingkungan atau PATH.
+- Aplikasi yang harus ditutup diperiksa lagi tepat sebelum targetnya dibersihkan.
 - Target berupa perintah resmi (DISM, Delivery Optimization, apt, dnf, journalctl, brew, pnpm, simctl) dijalankan dengan argumen tetap, tidak dirakit dari masukan pengguna.
 
 ### 7.4 Penyimpanan

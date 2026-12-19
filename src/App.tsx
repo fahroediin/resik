@@ -11,7 +11,9 @@ import { LangContext, resolveLang, translate, type Key, type Values } from "./li
 import { shortcut } from "./lib/shortcuts";
 import { applyTheme } from "./lib/theme";
 import { useAnalysis } from "./lib/useAnalysis";
+import { useCleaning } from "./lib/useCleaning";
 import { AnalysisPage } from "./pages/AnalysisPage";
+import { CleanerPage } from "./pages/CleanerPage";
 import { FOOT, MAIN, type NavItem, type Page } from "./pages/nav";
 import { Overview, type Live } from "./pages/Overview";
 import { Processes } from "./pages/Processes";
@@ -25,7 +27,7 @@ const NO_DETAILS: Details = {
 export default function App() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [failed, setFailed] = useState(false);
-  const [settings, setSettings] = useState<Settings>({ language: null, theme: "system" });
+  const [settings, setSettings] = useState<Settings>({ language: null, theme: "system", cleanTargets: null });
   const [saveFailed, setSaveFailed] = useState(false);
   const [error, setError] = useState<Key | null>(null);
   const [page, setPage] = useState<Page>("overview");
@@ -33,6 +35,7 @@ export default function App() {
   const [details, setDetails] = useState<Details | null>(null);
   const [stamp, setStamp] = useState(0);
   const analysis = useAnalysis();
+  const cleaning = useCleaning();
   const lang = resolveLang(settings.language, navigator.language);
   const t = (key: Key, values?: Values) => translate(lang, key, values);
 
@@ -142,11 +145,19 @@ export default function App() {
             <span>{t(info.admin ? "adminYes" : "adminNo")}</span>
           </header>
           {page === "overview" ? (
-            <Overview live={live} os={os} details={details} />
+            <Overview live={live} os={os} details={details} onOpenCleaner={() => setPage("cleaner")} />
           ) : page === "processes" ? (
             <Processes info={info} stamp={stamp} />
           ) : page === "analysis" ? (
             <AnalysisPage info={info} disks={live?.sample.disks ?? []} analysis={analysis} onError={setError} />
+          ) : page === "cleaner" ? (
+            <CleanerPage
+              info={info}
+              cleaning={cleaning}
+              stamp={stamp}
+              saved={settings.cleanTargets}
+              onSave={(cleanTargets) => change({ ...settings, cleanTargets })}
+            />
           ) : page === "settings" ? (
             <SettingsPage
               version={info.version}

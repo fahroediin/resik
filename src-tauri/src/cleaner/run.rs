@@ -117,10 +117,10 @@ impl Cleaner {
                 self.measured(t)
             }
         };
-        let state = if Self::is_running(t, apps) {
-            State::Running
-        } else if bytes == Some(0) {
+        let state = if bytes == Some(0) {
             State::Empty
+        } else if Self::is_running(t, apps) {
+            State::Running
         } else {
             State::Ready
         };
@@ -284,7 +284,7 @@ mod tests {
     const TARGETS: &[Target] = &[
         Target::test_target("app", Group::App, CACHE, NOW),
         Target { close_first: &["Browser.exe"], ..Target::test_target("browser", Group::Browser, BROWSER, NOW) },
-        Target::test_target("empty", Group::App, EMPTY, NOW),
+        Target { close_first: &["browser"], ..Target::test_target("empty", Group::App, EMPTY, NOW) },
         Target::test_target("missing", Group::App, MISSING, NOW),
         Target::test_target("precious", Group::App, PRECIOUS, NOW),
         Target { admin: true, ..Target::test_target("machine", Group::System, CACHE, NOW) },
@@ -336,6 +336,51 @@ mod tests {
         assert!(!dir.path().join("app/cache/a.bin").exists());
         assert!(dir.path().join("browser/cache/a.bin").exists());
         assert!(dir.path().join("Documents/cache/a.bin").exists());
+    }
+
+    // The real target list on a made-up home folder: what is listed goes, all else stays.
+    #[test]
+    fn real_targets_leave_everything_else_in_the_home_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().to_path_buf();
+        let (gone, chosen): (&[&str], &[&str]) = match Os::current() {
+            Os::Windows => (
+                &["AppData/Local/npm-cache/_cacache/a", "AppData/Local/Microsoft/Windows/Explorer/thumbcache_32.db"],
+                &["npm", "thumbnails"],
+            ),
+            Os::Mac => (&[".npm/_cacache/a", ".Trash/old.txt"], &["npm", "trash"]),
+            Os::Linux => (
+                &[".cache/thumbnails/normal/a.png", ".local/share/Trash/files/old.txt", ".local/share/Trash/info/old.trashinfo"],
+                &["thumbnails", "trash"],
+            ),
+        };
+        let kept = [
+            "Documents/thesis.docx", "Downloads/a.zip", ".ssh/id", ".npmrc", ".cache/other/a", ".config/app/settings",
+            "AppData/Local/Microsoft/Windows/Explorer/settings.db", "AppData/Roaming/app/data", "Library/Preferences/a.plist",
+        ];
+        for file in gone.iter().chain(&kept) {
+            let file = root.join(file);
+            fs::create_dir_all(file.parent().unwrap()).unwrap();
+            fs::write(file, "sample").unwrap();
+        }
+        let env = move |k: &str| {
+            let sub = |s: &str| Some(root.join(s).to_string_lossy().into_owned());
+            match k {
+                "HOME" | "USERPROFILE" => Some(root.to_string_lossy().into_owned()),
+                "LOCALAPPDATA" => sub(r"AppData\Local"),
+                "APPDATA" => sub(r"AppData\Roaming"),
+                _ => None,
+            }
+        };
+        let guard = Guard::build(Os::current(), &env, vec![]).unwrap();
+        let targets = targets::targets(Os::current());
+        let cleaner = Cleaner { os: Os::current(), guard, env: Box::new(env), targets, running: HashSet::new };
+        let got = cleaner.run(&ids(chosen), &Progress::default()).unwrap();
+        assert!(got.iter().all(|o| o.status == Status::Cleaned && o.deleted > 0 && o.skipped == 0), "{got:?}");
+        assert!(gone.iter().all(|f| !dir.path().join(f).exists()));
+        for file in kept {
+            assert!(dir.path().join(file).exists(), "{file} must stay");
+        }
     }
 
     #[test]
