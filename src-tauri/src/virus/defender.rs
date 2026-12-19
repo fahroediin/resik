@@ -176,6 +176,25 @@ pub fn history() -> Result<Vec<Threat>, String> {
 mod tests {
     use super::*;
 
+    /// Makes Defender find something, so it only runs in the workflow "Admin actions".
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "puts the EICAR test file on the disk"]
+    fn a_real_folder_scan_reports_eicar() {
+        assert!(std::env::var_os("CI").is_some(), "only for a throwaway CI machine");
+        let dir = tempfile::tempdir().unwrap();
+        // In two parts, so that neither this file nor the test program is a find itself.
+        let text = [r"X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-", "ANTIVIRUS-TEST-FILE!$H+H*"].concat();
+        std::fs::write(dir.path().join("eicar.com"), text).unwrap();
+        std::fs::write(dir.path().join("note.txt"), "clean").unwrap();
+        let report = scan(&Target::Folder(dir.path().into()), &Progress::default()).unwrap();
+        println!("{report:?}");
+        assert_eq!(report.threats.len(), 1);
+        assert!(report.threats[0].name.contains("EICAR"));
+        assert!(report.threats[0].path.ends_with("eicar.com"));
+        assert!(history().unwrap().iter().any(|t| t.name.contains("EICAR")));
+    }
+
     const TWO: &str = r#"{"threats":[
         {"id":"1","name":"PUA:Win32/Old","severity":1,"active":false,"status":106,"first":"2025-05-16T09:55:34+07:00","last":"2025-05-22T09:14:12+07:00","resources":["file:_C:\\Users\\budi\\old.exe"]},
         {"id":"2","name":"Virus:DOS/Test","severity":5,"active":false,"status":3,"first":"2026-12-19T17:30:05+07:00","last":"2026-12-19T17:30:06+07:00","resources":["containerfile:_C:\\a.zip","file:_C:\\a.zip->test.com"]}]}"#;

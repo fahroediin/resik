@@ -76,17 +76,15 @@ $dism.result | Out-String
 $prefs = Get-MpPreference
 "exclusions: $($prefs.ExclusionPath -join ', '); real-time off: $($prefs.DisableRealtimeMonitoring)"
 if ($prefs.ExclusionPath) { Remove-MpPreference -ExclusionPath $prefs.ExclusionPath }
-# A quick scan covers what starts with Windows. The harmless EICAR test file is put together
-# here, so that this script is not a find itself.
-$eicar = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Startup\eicar.com"
-New-Item -ItemType Directory -Force (Split-Path $eicar), "$env:APPDATA\Resik" | Out-Null
-[IO.File]::WriteAllText($eicar, 'X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-' + 'ANTIVIRUS-TEST-FILE!$H+H*')
-Set-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' Eicar $eicar
+New-Item -ItemType Directory -Force "$env:APPDATA\Resik" | Out-Null
 '{"schedule":{"scan":{"every":"weekly","day":7,"hour":12}}}' | Set-Content "$env:APPDATA\Resik\settings.json" -Encoding ascii
 $scan = Start-Process $exe '--job', 'scan' -Wait -PassThru
-$line = Get-Content "$data\logs\*.jsonl" | Where-Object { $_ -match '"virus-scan"' } | Select-Object -Last 1
-$line
-$threats = @(($line | ConvertFrom-Json).data.report.threats)
-Test-That "the scan reports EICAR (exit $($scan.ExitCode))" ($scan.ExitCode -eq 0 -and @($threats | Where-Object name -match 'EICAR').Count -ge 1)
+Get-Content "$data\logs\*.jsonl" | Where-Object { $_ -match '"virus-scan"' } | Select-Object -Last 1
+Test-That "a planned quick scan (exit $($scan.ExitCode))" ($scan.ExitCode -eq 0)
+
+# The folder scan of the window, with a file that Defender has to find.
+New-Item -ItemType Directory -Force dist | Out-Null
+cargo test --locked --manifest-path src-tauri/Cargo.toml --lib -- --ignored --nocapture a_real_folder_scan_reports_eicar
+Test-That 'a folder scan reports EICAR' ($LASTEXITCODE -eq 0)
 Get-MpThreatDetection | Format-List ThreatID, InitialDetectionTime, ActionSuccess, Resources
 if ($script:failed) { throw "$($script:failed) checks failed" }
