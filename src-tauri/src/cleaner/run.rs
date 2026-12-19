@@ -9,12 +9,12 @@ use crate::paths::Os;
 use crate::platform;
 use crate::processes::plain_name;
 use crate::scan::Progress;
+use crate::tools;
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::Path;
-use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 const COMMAND_LIMIT: Duration = Duration::from_secs(600);
 
@@ -235,8 +235,8 @@ impl Cleaner {
 
 /// Fixed arguments, no shell, no window, no questions. Stopped on cancel or after ten minutes.
 fn run_command(path: &Path, args: &[&str], progress: &Progress) -> Result<(), String> {
-    let mut command = Command::new(path);
-    command.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    let mut command = tools::quiet(path);
+    command.args(args);
     // Scripts such as pnpm look for node beside themselves.
     if let Some(folder) = path.parent() {
         let old = std::env::var_os("PATH").unwrap_or_default();
@@ -245,26 +245,11 @@ fn run_command(path: &Path, args: &[&str], progress: &Progress) -> Result<(), St
             command.env("PATH", joined);
         }
     }
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
     let mut child = command.spawn().map_err(|e| e.to_string())?;
-    let started = Instant::now();
-    loop {
-        match child.try_wait().map_err(|e| e.to_string())? {
-            Some(code) if code.success() => return Ok(()),
-            Some(code) => return Err(code.to_string()),
-            None => {}
-        }
-        if progress.is_cancelled() || started.elapsed() > COMMAND_LIMIT {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err("stopped".into());
-        }
-        std::thread::sleep(Duration::from_millis(100));
+    match tools::wait(&mut child, progress, COMMAND_LIMIT).map_err(|e| e.to_string())? {
+        Some(status) if status.success() => Ok(()),
+        Some(status) => Err(status.to_string()),
+        None => Err("stopped".into()),
     }
 }
 
@@ -274,6 +259,7 @@ mod tests {
     use crate::cleaner::fsops::NameFilter;
     use crate::cleaner::targets::{Base, Location};
     use std::fs;
+    use std::time::Instant;
 
     const NOW: Action = Action::Contents { min_age_days: 0, name: NameFilter::Any };
     const CACHE: &[Location] = &[Location { base: Base::Home, rel: &["app", "cache"] }];

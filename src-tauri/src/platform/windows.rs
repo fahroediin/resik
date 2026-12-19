@@ -44,10 +44,11 @@ fn known_folder(id: &windows_sys::core::GUID) -> Option<String> {
 }
 
 pub fn system_folder(key: &str) -> Option<String> {
-    use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramData, FOLDERID_ProgramFilesX86, FOLDERID_Windows};
+    use windows_sys::Win32::UI::Shell::{FOLDERID_ProgramData, FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86, FOLDERID_Windows};
     known_folder(match key {
         "SystemRoot" => &FOLDERID_Windows,
         "ProgramData" => &FOLDERID_ProgramData,
+        "ProgramFiles" => &FOLDERID_ProgramFiles,
         "ProgramFiles(x86)" => &FOLDERID_ProgramFilesX86,
         _ => return None,
     })
@@ -187,6 +188,10 @@ pub fn user_folders() -> Vec<String> {
         FOLDERID_Music,
     ];
     ids.iter().filter_map(known_folder).collect()
+}
+
+pub fn downloads() -> Option<String> {
+    known_folder(&windows_sys::Win32::UI::Shell::FOLDERID_Downloads)
 }
 
 pub fn elevation_exe() -> io::Result<PathBuf> {

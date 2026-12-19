@@ -15,6 +15,7 @@ use crate::platform::{self, Launch, is_link_like};
 use crate::processes::{self, Target};
 use crate::scan::Progress;
 use crate::startup;
+use crate::virus;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fmt;
@@ -261,6 +262,9 @@ fn run_action(action: ElevatedAction, payload: Value, progress: &Progress) -> Re
                 .map_err(|e| e.to_string())
                 .and_then(|ids| Cleaner::for_this_computer()?.run_as_admin(&ids, progress)),
         ),
+        ElevatedAction::UpdateDefinitions if Os::current() == Os::Linux => respond(virus::update()),
+        ElevatedAction::UpdateDefinitions => respond::<()>(Err("needs no admin rights here".into())),
+        ElevatedAction::OfflineScan => respond(virus::defender::offline_scan()),
         ElevatedAction::StartupSet => respond(
             serde_json::from_value::<StartupSwitch>(payload)
                 .map_err(|e| e.to_string())

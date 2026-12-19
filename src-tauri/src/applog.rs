@@ -50,6 +50,24 @@ pub fn append(
     writeln!(file, "{line}")
 }
 
+/// Entries of one kind, newest first. Lines that cannot be read are left out.
+pub fn read(dir: &Path, kind: &str) -> Vec<serde_json::Value> {
+    let Ok(entries) = fs::read_dir(dir) else { return vec![] };
+    let mut files: Vec<_> = entries
+        .flatten()
+        .filter(|e| e.file_name().to_str().and_then(date_from_name).is_some())
+        .map(|e| e.path())
+        .collect();
+    files.sort();
+    let mut out = vec![];
+    for text in files.iter().filter_map(|f| fs::read_to_string(f).ok()) {
+        let lines = text.lines().filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok());
+        out.extend(lines.filter(|e| e["kind"] == kind));
+    }
+    out.reverse();
+    out
+}
+
 /// Delete Resik log files dated before `today - keep_days`. Returns how many were removed.
 pub fn rotate(dir: &Path, today: NaiveDate, keep_days: u64) -> io::Result<usize> {
     let entries = match fs::read_dir(dir) {

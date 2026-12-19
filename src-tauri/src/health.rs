@@ -2,11 +2,12 @@
 //! The questions go to tools the OS already has; answers are parsed here so
 //! every format is tested on every host.
 
-use crate::paths::Os;
+use crate::paths::{AppPaths, Os};
+use crate::tools::{find as find_tool, output, run_powershell};
+use crate::virus;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::path::Path;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -62,7 +63,7 @@ pub struct Details {
 
 pub fn details() -> Details {
     match Os::current() {
-        Os::Windows => parse_windows(&output(&powershell(), &["-NoProfile", "-NonInteractive", "-Command", WINDOWS_QUERY])),
+        Os::Windows => parse_windows(&run_powershell(WINDOWS_QUERY)),
         Os::Mac => Details {
             virus: clamav(),
             drives: parse_macos_drives(&output(
@@ -72,25 +73,6 @@ pub fn details() -> Details {
         },
         Os::Linux => Details { virus: clamav(), drives: linux_drives() },
     }
-}
-
-/// Run a program without a console window; any failure reads as "no answer".
-fn output(program: &Path, args: &[&str]) -> String {
-    let mut command = Command::new(program);
-    command.args(args).stdin(Stdio::null()).stderr(Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
-    command.output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
-}
-
-/// Full path, so a powershell.exe elsewhere on PATH is never started.
-fn powershell() -> PathBuf {
-    let windows = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
-    Path::new(&windows).join(r"System32\WindowsPowerShell\v1.0\powershell.exe")
 }
 
 /// CIM numbers instead of the Get-* cmdlets' texts, which follow the display language.
@@ -202,18 +184,14 @@ fn linux_drives() -> Vec<Drive> {
 }
 
 fn clamav() -> Virus {
-    let found = find_tool("clamscan").or_else(|| find_tool("clamdscan"));
-    Virus::only(if found.is_some() { VirusState::Installed } else { VirusState::Missing })
-}
-
-/// Apps started from a desktop often have a short PATH, so usual folders are added.
-fn find_tool(name: &str) -> Option<PathBuf> {
-    let path = std::env::var("PATH").unwrap_or_default();
-    path.split(':')
-        .chain(["/usr/bin", "/usr/sbin", "/usr/local/bin", "/opt/homebrew/bin", "/home/linuxbrew/.linuxbrew/bin"])
-        .filter(|dir| dir.starts_with('/'))
-        .map(|dir| Path::new(dir).join(name))
-        .find(|p| p.is_file())
+    if !virus::clamav::is_installed() {
+        return Virus::only(VirusState::Missing);
+    }
+    Virus {
+        definition_age_days: virus::clamav::definition_age_days(),
+        last_scan: AppPaths::from_env().ok().and_then(|p| virus::clamav::last_scan(&p.logs_dir())),
+        ..Virus::only(VirusState::Installed)
+    }
 }
 
 #[cfg(test)]

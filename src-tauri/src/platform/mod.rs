@@ -80,11 +80,17 @@ pub fn user_folders() -> Vec<String> {
     imp::user_folders()
 }
 
+/// The user's Downloads folder as the OS knows it.
+#[cfg(not(target_os = "macos"))]
+pub fn downloads() -> Option<String> {
+    imp::downloads()
+}
+
 /// Environment variables, except that Windows itself is asked for its system
 /// folders: a normal user can set those variables for an elevated process too.
 pub fn env(key: &str) -> Option<String> {
     #[cfg(windows)]
-    if matches!(key, "SystemRoot" | "ProgramData" | "ProgramFiles(x86)") {
+    if matches!(key, "SystemRoot" | "ProgramData" | "ProgramFiles" | "ProgramFiles(x86)") {
         return imp::system_folder(key);
     }
     std::env::var(key).ok()

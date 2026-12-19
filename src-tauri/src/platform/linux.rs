@@ -1,4 +1,5 @@
 use super::{Capabilities, Launch, ProcStat, VirusEngine, launch_from_pkexec, parse_proc_stat};
+use crate::cleaner::guard::parse_user_dirs;
 use crate::processes::Raw;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -22,18 +23,24 @@ pub fn capabilities() -> Capabilities {
     }
 }
 
-/// XDG user folders from `user-dirs.dirs` (they are often translated, e.g. "Dokumen").
-pub fn user_folders() -> Vec<String> {
-    let Some(home) = std::env::var("HOME").ok().filter(|h| h.starts_with('/')) else {
-        return vec![];
-    };
+/// The file with the user's XDG folders (often translated, e.g. "Dokumen") and the home folder.
+fn user_dirs_file() -> Option<(String, String)> {
+    let home = std::env::var("HOME").ok().filter(|h| h.starts_with('/'))?;
     let config = std::env::var("XDG_CONFIG_HOME")
         .ok()
         .filter(|c| c.starts_with('/'))
         .unwrap_or_else(|| format!("{home}/.config"));
-    std::fs::read_to_string(format!("{config}/user-dirs.dirs"))
-        .map(|text| crate::cleaner::guard::parse_user_dirs(&text, &home))
-        .unwrap_or_default()
+    Some((std::fs::read_to_string(format!("{config}/user-dirs.dirs")).ok()?, home))
+}
+
+pub fn user_folders() -> Vec<String> {
+    user_dirs_file().map(|(text, home)| parse_user_dirs(&text, &home)).unwrap_or_default()
+}
+
+pub fn downloads() -> Option<String> {
+    let (text, home) = user_dirs_file()?;
+    let line = text.lines().find(|l| l.trim_start().starts_with("XDG_DOWNLOAD_DIR="))?;
+    parse_user_dirs(line, &home).pop()
 }
 
 /// Inside an AppImage the binary sits in a FUSE mount root cannot read,

@@ -7,19 +7,21 @@ use crate::cli::ElevatedAction;
 use crate::elevation::{self, Outcome, StartupSwitch};
 use crate::health::{self, Details};
 use crate::monitor::Monitor;
-use crate::paths::AppPaths;
+use crate::paths::{AppPaths, Os};
 use crate::platform::{self, Capabilities};
 use crate::processes::{self, Report, Target, Watch};
 use crate::scan::{Progress, Summary};
 use crate::settings::{self, Settings};
 use crate::startup;
 use crate::storage;
+use crate::virus;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State, WebviewWindow};
+use tauri_plugin_dialog::DialogExt;
 
 const FEED_EVERY: Duration = Duration::from_secs(2);
 
@@ -290,6 +292,7 @@ struct Task(Mutex<Option<Arc<Progress>>>);
 struct Tasks {
     analysis: Task,
     cleaning: Task,
+    virus: Task,
 }
 
 impl Task {
@@ -360,9 +363,87 @@ fn last_analysis() -> Option<Summary> {
     Summary::load(&paths().ok()?.last_scan_file())
 }
 
+/// The system's own folder dialog, opened at Downloads.
+#[tauri::command(async)]
+fn pick_folder(window: WebviewWindow) -> Option<String> {
+    let mut dialog = window.dialog().file().set_parent(&window);
+    if let Some(folder) = virus::downloads() {
+        dialog = dialog.set_directory(folder);
+    }
+    Some(dialog.blocking_pick_folder()?.into_path().ok()?.to_string_lossy().into_owned())
+}
+
+#[tauri::command(async)]
+fn scan_virus(request: virus::Request, app: AppHandle) -> Answer<virus::Report> {
+    let tasks = app.state::<Tasks>();
+    let Some(progress) = tasks.virus.start() else {
+        return Answer::Failed { detail: "a scan is already running".into() };
+    };
+    let started = Instant::now();
+    let tell = || {
+        let seconds = started.elapsed().as_secs();
+        let _ = app.emit("virus", json!({ "files": progress.snapshot().0, "seconds": seconds }));
+    };
+    let outcome = while_ticking(Duration::from_millis(500), tell, || virus::scan(&request, &progress));
+    tasks.virus.finish();
+    let cancelled = progress.is_cancelled();
+    log(virus::clamav::KIND, virus::log_entry(&request, &outcome, cancelled, started.elapsed().as_secs()));
+    match outcome {
+        _ if cancelled => Answer::Cancelled,
+        Ok(result) => Answer::Done { result },
+        Err(detail) => Answer::Failed { detail },
+    }
+}
+
+#[tauri::command]
+fn cancel_virus(tasks: State<Tasks>) {
+    tasks.virus.stop();
+}
+
+#[tauri::command(async)]
+fn virus_history() -> Vec<virus::Threat> {
+    paths().map(|p| virus::history(&p)).unwrap_or_default()
+}
+
+#[tauri::command(async)]
+fn update_definitions() -> Answer<()> {
+    let answer = if Os::current() == Os::Linux && !platform::is_admin() {
+        as_admin(ElevatedAction::UpdateDefinitions, Value::Null)
+    } else {
+        match virus::update() {
+            Ok(()) => Answer::Done { result: () },
+            Err(detail) => Answer::Failed { detail },
+        }
+    };
+    log("update-definitions", json!({ "answer": answer }));
+    answer
+}
+
+/// The computer restarts right after this succeeds; the page has asked first.
+#[tauri::command(async)]
+fn offline_scan() -> Answer<()> {
+    let answer = as_admin(ElevatedAction::OfflineScan, Value::Null);
+    log("offline-scan", json!({ "answer": answer }));
+    answer
+}
+
+#[tauri::command]
+fn open_windows_security() -> Result<(), String> {
+    if !cfg!(windows) {
+        return Err("Windows only".into());
+    }
+    tauri_plugin_opener::open_url("windowsdefender://threat", None::<&str>).map_err(|e| e.to_string())
+}
+
+#[tauri::command(async)]
+fn clamav_info() -> virus::clamav::Info {
+    virus::clamav::info(Os::current())
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             app_info,
             get_settings,
@@ -380,7 +461,15 @@ pub fn run() {
             open_mac_settings,
             analyze,
             cancel_analysis,
-            last_analysis
+            last_analysis,
+            pick_folder,
+            scan_virus,
+            cancel_virus,
+            virus_history,
+            update_definitions,
+            offline_scan,
+            open_windows_security,
+            clamav_info
         ])
         .manage(WatchProcesses::default())
         .manage(Tasks::default())
@@ -395,7 +484,7 @@ pub fn run() {
             // Elevated work would go on alone; give its stop signal time to be written.
             if matches!(event, RunEvent::Exit) {
                 let tasks = app.state::<Tasks>();
-                if tasks.analysis.stop() | tasks.cleaning.stop() {
+                if tasks.analysis.stop() | tasks.cleaning.stop() | tasks.virus.stop() {
                     std::thread::sleep(Duration::from_millis(800));
                 }
             }

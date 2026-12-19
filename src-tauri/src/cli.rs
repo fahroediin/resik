@@ -53,6 +53,10 @@ pub enum ElevatedAction {
     StartupSet,
     Analyze,
     Clean,
+    /// Linux: the ClamAV definitions belong to the system.
+    UpdateDefinitions,
+    /// Windows: Defender restarts the computer and scans before Windows starts.
+    OfflineScan,
 }
 
 impl ElevatedAction {
@@ -63,6 +67,8 @@ impl ElevatedAction {
             "startup-set" => Some(Self::StartupSet),
             "analyze" => Some(Self::Analyze),
             "clean" => Some(Self::Clean),
+            "update-definitions" => Some(Self::UpdateDefinitions),
+            "offline-scan" => Some(Self::OfflineScan),
             _ => None,
         }
     }
@@ -74,6 +80,8 @@ impl ElevatedAction {
             Self::StartupSet => "startup-set",
             Self::Analyze => "analyze",
             Self::Clean => "clean",
+            Self::UpdateDefinitions => "update-definitions",
+            Self::OfflineScan => "offline-scan",
         }
     }
 }
@@ -232,7 +240,7 @@ mod tests {
 
     #[test]
     fn every_elevated_action_parses_back_from_its_name() {
-        for action in [ElevatedAction::Noop, ElevatedAction::EndProcesses, ElevatedAction::StartupSet, ElevatedAction::Analyze, ElevatedAction::Clean] {
+        for action in [ElevatedAction::Noop, ElevatedAction::EndProcesses, ElevatedAction::StartupSet, ElevatedAction::Analyze, ElevatedAction::Clean, ElevatedAction::UpdateDefinitions, ElevatedAction::OfflineScan] {
             assert_eq!(ElevatedAction::from_name(action.name()), Some(action));
         }
     }

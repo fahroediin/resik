@@ -21,6 +21,8 @@ mod scan;
 mod settings;
 mod startup;
 mod storage;
+mod tools;
+mod virus;
 mod window;
 
 use cli::Mode;
