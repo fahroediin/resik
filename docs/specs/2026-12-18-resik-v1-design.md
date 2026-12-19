@@ -77,7 +77,7 @@ Versi ini adalah rilis pertama, **1.0.0**, untuk ketiga OS sekaligus. Tidak ada 
   - macOS 12 Monterey+, universal (Apple Silicon dan Intel).
   - Linux x64 dengan WebKitGTK 4.1: Ubuntu 22.04+, Debian 12+, Fedora 38+, Linux Mint 21+. Desktop GNOME dan KDE.
 - Anggaran RAM (proses Resik + proses webview miliknya, memori private):
-  - Windows, jendela terbuka di halaman Ringkasan: target 130 MB. Hasil ukur build release 19 Desember 2026 (13 sampel selama 2 menit, jendela tampil): 144-152 MB dengan akselerasi GPU WebView2, 108-114 MB dengan `--disable-gpu`; pemakaian CPU keduanya setara dan rendah. Proses Resik sendiri 9-10 MB, sisanya WebView2. Pilihan GPU menunggu keputusan Fahrudin.
+  - Windows, jendela terbuka di halaman Ringkasan: target 130 MB. Hasil ukur build release 19 Desember 2026 (13 sampel selama 2 menit, jendela tampil): 144-152 MB dengan akselerasi GPU WebView2, 108-114 MB dengan `--disable-gpu`; pemakaian CPU keduanya setara dan rendah. Proses Resik sendiri 9-10 MB, sisanya WebView2. Keputusan Fahrudin 19 Desember 2026: akselerasi GPU dimatikan di Windows (`additionalBrowserArgs`), anggaran tetap 130 MB.
   - Linux: target sama, belum tercapai. Hasil ukur 19 Desember 2026 di WSLg (build debug, render lewat CPU): 278 MB bawaan, 170 MB dengan `WEBKIT_DISABLE_COMPOSITING_MODE=1`, 165 MB dengan `WEBKIT_DISABLE_DMABUF_RENDERER=1`. Perlu diukur ulang dengan build release di Linux ber-GPU sebelum salah satunya dipakai.
   - macOS: belum diukur karena tidak ada Mac.
   - Jendela diminimalkan: pembaruan data berhenti, CPU mendekati 0%.
@@ -114,7 +114,10 @@ Navigasi kiri, enam halaman. Urutan menu = urutan prioritas pengguna. Tabel di 6
   - Windows: System, Idle, Registry, smss, csrss, wininit, winlogon, services, lsass, svchost, MsMpEng, fontdrvhost, dwm.
   - macOS: kernel_task, launchd, WindowServer, loginwindow, Dock, Finder, SystemUIServer, coreaudiod, mds, mds_stores.
   - Linux: PID 1, kthreadd dan thread kernel (PID induk 2), Xorg/Xwayland, gnome-shell, plasmashell, kwin_wayland, kwin_x11, systemd-*, dbus-daemon, pipewire, pulseaudio.
-  - Semua OS: proses Resik sendiri.
+  - Semua OS: proses Resik sendiri dan proses webview miliknya. Pengecualian macOS: proses WebKit dijalankan oleh launchd, bukan oleh Resik, jadi tidak bisa dikenali sebagai miliknya.
+- Proses dikenali lewat PID dan waktu mulai, lalu diperiksa ulang tepat sebelum diakhiri, agar PID yang dipakai ulang tidak mengenai proses lain. Windows: langsung ditutup paksa. macOS dan Linux: diminta berhenti dulu (SIGTERM), ditutup paksa (SIGKILL) bila masih ada setelah 3 detik.
+- Angka RAM: memori privat di Windows (sama seperti Task Manager) dan Linux; memori resident di macOS. Disk di Linux hanya terbaca untuk proses milik pengguna sendiri.
+- Daftar proses hanya dibaca saat halaman ini terbuka dan jendela terlihat.
 - Gagal karena hak akses: pesan + tombol "Coba sebagai admin".
 - Tab "Aplikasi startup" (6.8).
 
@@ -173,7 +176,7 @@ Navigasi kiri, enam halaman. Urutan menu = urutan prioritas pengguna. Tabel di 6
 |---|---|---|---|
 | Izin admin per aksi | UAC (`ShellExecuteEx runas`) | Dialog admin macOS (`osascript ... with administrator privileges`) | `pkexec` (polkit); bila tidak ada agen polkit, pesan tidak tersedia |
 | Jadwal | Task Scheduler, folder `\Resik\` | LaunchAgent di `~/Library/LaunchAgents` | systemd user timer di `~/.config/systemd/user`; bila tidak ada systemd user, jadwal tidak tersedia dengan penjelasan |
-| Aplikasi startup | Run HKCU/HKLM + folder Startup, saklar lewat `StartupApproved` | Hanya daftar LaunchAgents pengguna/sistem + tombol buka System Settings > General > Login Items (tanpa saklar) | `~/.config/autostart/*.desktop` dan `/etc/xdg/autostart`, saklar lewat `Hidden=true` di salinan milik pengguna (spesifikasi XDG) |
+| Aplikasi startup | Run HKCU/HKLM + folder Startup, saklar lewat `StartupApproved`; item untuk semua pengguna butuh admin | Hanya daftar LaunchAgents pengguna/sistem + tombol buka System Settings > General > Login Items (tanpa saklar) | `~/.config/autostart/*.desktop` dan `/etc/xdg/autostart`, saklar lewat `Hidden=true` di salinan milik pengguna (spesifikasi XDG) |
 | Kesehatan SSD | Storage reliability counter (detail Admin) | `system_profiler SPNVMeDataType` (status SMART) | `smartctl` bila terpasang; bila tidak, baris tidak tampil |
 | Pindai virus | Defender | ClamAV bila terpasang | ClamAV bila terpasang |
 | Notifikasi | Toast Windows | Pusat Notifikasi | Notifikasi desktop (D-Bus) |
