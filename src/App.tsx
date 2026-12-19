@@ -12,10 +12,12 @@ import { shortcut } from "./lib/shortcuts";
 import { applyTheme } from "./lib/theme";
 import { useAnalysis } from "./lib/useAnalysis";
 import { useCleaning } from "./lib/useCleaning";
+import { useOptimize } from "./lib/useOptimize";
 import { useVirus } from "./lib/useVirus";
 import { AnalysisPage } from "./pages/AnalysisPage";
 import { CleanerPage } from "./pages/CleanerPage";
 import { FOOT, MAIN, type NavItem, type Page } from "./pages/nav";
+import { OptimizePage } from "./pages/OptimizePage";
 import { Overview, type Live } from "./pages/Overview";
 import { Processes } from "./pages/Processes";
 import { SettingsPage } from "./pages/SettingsPage";
@@ -38,6 +40,7 @@ export default function App() {
   const [stamp, setStamp] = useState(0);
   const analysis = useAnalysis();
   const cleaning = useCleaning();
+  const optimizing = useOptimize();
   const [virusStamp, setVirusStamp] = useState(0);
   // After a scan or an update the old status stays in view until the new one is here.
   const scanning = useVirus(
@@ -177,6 +180,8 @@ export default function App() {
               onRefresh={refresh}
               onError={setError}
             />
+          ) : page === "optimize" ? (
+            <OptimizePage info={info} optimizing={optimizing} stamp={stamp} onError={setError} />
           ) : page === "settings" ? (
             <SettingsPage
               version={info.version}

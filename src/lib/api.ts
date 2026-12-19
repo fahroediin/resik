@@ -135,6 +135,34 @@ export type ScanProgress = { files: number; seconds: number };
 /** Install commands, and whether a system service already updates the definitions. */
 export type ClamInfo = { guide: string[]; autoUpdate: boolean };
 export type Details = { virus: Virus; drives: Drive[] };
+export type Trim = {
+  supported: boolean | null;
+  enabled: boolean | null;
+  automatic: boolean | null;
+  last: string | null;
+};
+export type OptimizeStatus = {
+  trim: Trim;
+  hibernation: { state: "full" | "reduced" | "off"; bytes: number } | null;
+  swap: { total: number; used: number; zram: boolean } | null;
+  snapshots: { count: number; newest: string | null } | null;
+};
+export type OptimizeAction =
+  | "trim"
+  | "component-cleanup"
+  | "hibernate-full"
+  | "hibernate-reduced"
+  | "hibernate-off"
+  | "restore-points";
+export type RestorePoints = { count: number; newest: string | null; used: number; limit: number | null };
+export type Optimized = {
+  restartNeeded: boolean;
+  restorePoints: RestorePoints | null;
+  freeBefore: number | null;
+  freeAfter: number | null;
+};
+/** The percentage stays 0 for tools that do not tell one. */
+export type OptimizeProgress = { percent: number; seconds: number };
 
 function subscribe<T>(event: string, handler: (payload: T) => void): () => void {
   const stop = listen<T>(event, (e) => handler(e.payload));
@@ -184,6 +212,10 @@ const tauri = {
   offlineScan: () => invoke<Answer<null>>("offline_scan"),
   openWindowsSecurity: () => invoke<void>("open_windows_security"),
   clamavInfo: () => invoke<ClamInfo>("clamav_info"),
+  optimizeStatus: () => invoke<OptimizeStatus>("optimize_status"),
+  optimize: (action: OptimizeAction) => invoke<Answer<Optimized>>("optimize", { action }),
+  onOptimize: (handler: (progress: OptimizeProgress) => void): (() => void) => subscribe("optimize", handler),
+  openSystemProtection: () => invoke<void>("open_system_protection"),
   /** Shows the item in the file manager. */
   reveal: (path: string) => revealItemInDir(path),
   /** Title bar and form controls follow the chosen theme. */

@@ -584,6 +584,10 @@ input::placeholder {
   justify-content: center;
 }
 
+.optimize-list li {
+  padding-block: var(--sp-3);
+}
+
 .threat-table :is(.table-head, .table-row) {
   grid-template-columns: minmax(0, 1fr) 64px 128px 96px minmax(0, 1.2fr);
 }

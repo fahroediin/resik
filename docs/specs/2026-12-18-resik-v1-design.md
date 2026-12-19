@@ -164,8 +164,10 @@ Navigasi kiri, enam halaman. Urutan menu = urutan prioritas pengguna. Tabel di 6
 
 ### 6.6 Optimasi
 - Windows: TRIM SSD, bersihkan komponen Windows lama (DISM StartComponentCleanup), file hibernasi (perkecil/matikan), info restore point + tombol buka System Protection. Semua Admin.
-- macOS: hanya informasi: status TRIM, snapshot APFS lokal Time Machine dan ukurannya (`tmutil listlocalsnapshots /`) dengan penjelasan bahwa macOS menghapusnya sendiri saat ruang dibutuhkan. Tidak ada aksi pengubah sistem.
-- Linux: TRIM (`fstrim -av`, admin), status `fstrim.timer`, info swap.
+- Windows, hak akses: status TRIM dan file hibernasi terbaca tanpa Administrator; restore point hanya bisa dibaca Administrator, jadi diperiksa lewat tombol.
+- Windows, aksi tetap: `defrag.exe <disk sistem> /L`, `Dism.exe /StartComponentCleanup` tanpa `/ResetBase`, dan `powercfg.exe /hibernate`. Hibernasi selalu bisa dikembalikan ke penuh. Aksi ini tidak bisa dibatalkan di tengah jalan, dan persentase hanya tampil untuk DISM.
+- macOS: hanya informasi: status TRIM, jumlah dan tanggal snapshot APFS lokal Time Machine (`tmutil listlocalsnapshots /`, yang tidak memberi ukuran) dengan penjelasan bahwa macOS menghapusnya sendiri saat ruang dibutuhkan. Tidak ada aksi pengubah sistem.
+- Linux: TRIM (`fstrim --all`, admin), status `fstrim.timer`, info swap.
 
 ### 6.7 Jadwal dan Pengaturan (kaki navigasi)
 - Bersih otomatis: mati (default) / mingguan / bulanan, hari dan jam; memakai target yang dicentang di Pembersih, tanpa Trash/Recycle Bin.

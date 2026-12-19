@@ -137,6 +137,9 @@ let threats: Threat[] =
 let scan = { on: false };
 let virusHandler: Parameters<Api["onVirus"]>[0] = () => {};
 
+let hibernation = (params.get("hib") ?? "full") as "full" | "reduced" | "off";
+let optimizeHandler: Parameters<Api["onOptimize"]>[0] = () => {};
+
 let running = { on: false, seconds: 0 };
 let analysisHandler: Parameters<Api["onAnalysis"]>[0] = () => {};
 
@@ -332,6 +335,47 @@ export const mock: Api = {
           : ["sudo apt install clamav"],
     autoUpdate: os === "linux" && scenario !== "bad",
   }),
+  optimizeStatus: async () => {
+    await wait(700);
+    if (params.get("optimize") === "failed") throw new Error("mock");
+    const bad = scenario === "bad";
+    const none = scenario === "empty";
+    const unknown = { supported: null, enabled: null, automatic: null, last: null };
+    return {
+      trim: none ? unknown : { ...unknown, supported: os === "macos" ? null : true, enabled: os === "linux" ? null : !bad, automatic: os === "macos" ? null : !bad, last: os === "macos" || bad ? null : daysAgo(7) },
+      hibernation: os === "windows" && !none ? { state: hibernation, bytes: { full: 6.3, reduced: 3.2, off: 0 }[hibernation] * GB } : null,
+      swap: os === "linux" ? { total: none ? 0 : 8 * GB, used: none ? 0 : 1.4 * GB, zram: bad } : null,
+      snapshots: os !== "macos" || bad ? null : { count: none ? 0 : 12, newest: none ? null : daysAgo(0) },
+    };
+  },
+  onOptimize: (handler) => {
+    optimizeHandler = handler;
+    return () => {};
+  },
+  optimize: async (action) => {
+    for (let i = 1; i <= 4; i++) {
+      await wait(900);
+      optimizeHandler({ percent: action === "component-cleanup" ? i * 21 : 0, seconds: i * 73 });
+    }
+    if (scenario === "bad") return action === "trim" ? { status: "cancelled" } : { status: "failed", detail: "mock" };
+    const freeBefore = 23.1 * GB;
+    if (action.startsWith("hibernate")) hibernation = action.slice("hibernate-".length) as typeof hibernation;
+    return {
+      status: "done",
+      result: {
+        restartNeeded: action === "component-cleanup",
+        restorePoints:
+          action === "restore-points"
+            ? { count: scenario === "empty" ? 0 : 3, newest: daysAgo(2), used: scenario === "empty" ? 0 : 8.4 * GB, limit: 9.5 * GB }
+            : null,
+        freeBefore,
+        freeAfter: freeBefore + (action === "hibernate-off" ? 6.3 * GB : action === "component-cleanup" ? 2.7 * GB : 0),
+      },
+    };
+  },
+  openSystemProtection: async () => {
+    if (scenario === "bad") throw new Error("mock");
+  },
   reveal: async () => {
     if (scenario === "bad") throw new Error("mock");
   },
