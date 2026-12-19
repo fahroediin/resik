@@ -113,6 +113,35 @@ fn scan_with(tool: &Path, folder: &Path, progress: &Progress) -> Result<Report, 
     reader.report(status.code(), &chrono::Local::now().to_rfc3339())
 }
 
+/// Debian, Ubuntu and Fedora update in the background with this service. While it runs it
+/// holds the log file, and a second freshclam ends at once with an error.
+const SERVICE: &str = "clamav-freshclam";
+
+/// Starts the service again when dropped, however the update ended.
+struct Paused(PathBuf);
+
+impl Paused {
+    fn service() -> Option<Self> {
+        let systemctl = program::find(Os::Linux, "systemctl", true, &platform::env)?;
+        if tools::output(&systemctl, &["is-active", SERVICE]).trim() != "active" {
+            return None;
+        }
+        let paused = Self(systemctl);
+        paused.tell("stop");
+        Some(paused)
+    }
+
+    fn tell(&self, what: &str) {
+        let _ = tools::quiet(&self.0).args([what, SERVICE]).status();
+    }
+}
+
+impl Drop for Paused {
+    fn drop(&mut self) {
+        self.tell("start");
+    }
+}
+
 /// macOS: as the user, whose Homebrew owns the files. Linux: on the elevated side, from system folders.
 pub fn update() -> Result<(), String> {
     let tool: Option<PathBuf> = match Os::current() {
@@ -120,6 +149,7 @@ pub fn update() -> Result<(), String> {
         _ => tools::find("freshclam"),
     };
     let tool = tool.ok_or("freshclam not found")?;
+    let _paused = if Os::current() == Os::Linux { Paused::service() } else { None };
     let mut child = tools::quiet(&tool).arg("--quiet").spawn().map_err(|e| e.to_string())?;
     match tools::wait(&mut child, &Progress::default(), UPDATE_LIMIT).map_err(|e| e.to_string())? {
         Some(status) if status.success() => Ok(()),
