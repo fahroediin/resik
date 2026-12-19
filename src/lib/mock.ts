@@ -173,7 +173,7 @@ let analysisHandler: Parameters<Api["onAnalysis"]>[0] = () => {};
 
 export const mock: Api = {
   appInfo: async () => ({
-    version: "1.0.1",
+    version: "1.0.2",
     admin: false,
     capabilities: {
       os,
