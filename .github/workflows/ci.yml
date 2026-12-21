@@ -62,6 +62,10 @@ jobs:
       - name: Rust tests
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
+      # The runner is thrown away, so the real move to the Recycle Bin or Trash may run here.
+      - name: Move to trash for real
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib trash::tests::a_picked_folder_goes_to_the_trash -- --ignored --exact
+
       - name: Clippy
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 

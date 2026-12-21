@@ -50,7 +50,7 @@ fn is_plain(seg: &str) -> bool {
 
 /// Split an absolute path into comparable parts. Windows keeps the drive as
 /// the first part; Windows and macOS compare without case.
-fn parts(os: Os, text: &str) -> Result<Vec<String>, Refusal> {
+pub(crate) fn parts(os: Os, text: &str) -> Result<Vec<String>, Refusal> {
     let fold = |s: &str| if os == Os::Linux { s.to_string() } else { s.to_lowercase() };
     let out: Vec<String> = match os {
         Os::Windows => {
@@ -89,7 +89,7 @@ fn parts(os: Os, text: &str) -> Result<Vec<String>, Refusal> {
     Ok(out)
 }
 
-fn starts_with(path: &[String], prefix: &[String]) -> bool {
+pub(crate) fn starts_with(path: &[String], prefix: &[String]) -> bool {
     path.len() >= prefix.len() && path[..prefix.len()] == *prefix
 }
 
