@@ -112,6 +112,12 @@ export type AnalysisReport = {
   seconds: number;
 };
 export type AnalysisProgress = { folders: number; bytes: number; seconds: number };
+export type TrashRefusal = "malformed" | "root" | "system" | "resik" | "parent" | "link" | "missing" | "unreadable";
+export type TrashVerdict = { status: "allowed"; warning: "none" | "appData" } | { status: "refused"; reason: TrashRefusal };
+export type TrashOutcome =
+  | { status: "moved" }
+  | { status: "refused"; reason: TrashRefusal }
+  | { status: "failed"; detail: string };
 /** How an action ended that may need admin rights. */
 export type Answer<T> =
   | { status: "done"; result: T }
@@ -230,6 +236,11 @@ const tauri = {
   cancelAnalysis: () => invoke<void>("cancel_analysis"),
   lastAnalysis: () => invoke<AnalysisSummary | null>("last_analysis"),
   onAnalysis: (handler: (progress: AnalysisProgress) => void): (() => void) => subscribe("analysis", handler),
+  /** Whether the item may go to the Recycle Bin or Trash; nothing moves. */
+  trashCheck: (path: string) => invoke<TrashVerdict>("trash_check", { path }),
+  /** Never deletes for good; `bytes` is what the analysis counted in it. */
+  moveToTrash: (path: string, bytes: number, nodeModulesBytes: number) =>
+    invoke<TrashOutcome>("move_to_trash", { path, bytes, nodeModulesBytes }),
   pickFolder: () => invoke<string | null>("pick_folder"),
   scanVirus: (request: ScanRequest) => invoke<Answer<ScanReport>>("scan_virus", { request }),
   cancelVirus: () => invoke<void>("cancel_virus"),

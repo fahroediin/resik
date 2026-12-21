@@ -1,15 +1,17 @@
-import { ChartPie, ChevronDown, ChevronRight, Copy, FolderOpen, Settings, ShieldCheck, X } from "lucide-react";
+import { ChartPie, ChevronDown, ChevronRight, Copy, FolderOpen, Settings, ShieldCheck, Trash2, X } from "lucide-react";
 import { useMemo, useState, type KeyboardEvent } from "react";
 import { Button } from "../components/Button";
+import { Confirm } from "../components/Confirm";
 import { Meter } from "../components/Meter";
 import { Notice } from "../components/Notice";
+import { Status, type Tone } from "../components/Status";
 import { PageState } from "../components/PageState";
 import { Tabs } from "../components/Tabs";
 import { VirtualTable } from "../components/VirtualTable";
-import { api, type AnalysisReport, type AppInfo, type Disk, type FileKind } from "../lib/api";
+import { api, type AnalysisReport, type AppInfo, type Disk, type FileKind, type TrashRefusal } from "../lib/api";
 import { formatCount, formatDecimalPercent, formatDuration, formatSize } from "../lib/format";
 import { useText, type Key } from "../lib/i18n";
-import { fileName, flatten, folderOf, parentKey } from "../lib/tree";
+import { fileName, flatten, folderOf, parentKey, withoutPath } from "../lib/tree";
 import type { Analysis, Run } from "../lib/useAnalysis";
 
 type Props = { info: AppInfo; disks: Disk[]; analysis: Analysis; onError: (message: Key) => void };
@@ -55,7 +57,7 @@ export function AnalysisPage({ info, disks, analysis, onError }: Props) {
       {run ? (
         <Running run={run} disk={disk} onCancel={analysis.cancel} />
       ) : report ? (
-        <Result key={report.summary.finishedAt} report={report} info={info} onError={onError} />
+        <Result key={report.summary.finishedAt} report={report} info={info} onError={onError} onReplace={analysis.replace} />
       ) : (
         <PageState icon={ChartPie} title={t("analysisEmpty")} hint={t("analysisEmptyHint")} />
       )}
@@ -106,9 +108,30 @@ const KINDS: Record<FileKind, Key | null> = {
 };
 const WORTH_EXPLAINING = 1024 ** 3;
 
-type ResultProps = { report: AnalysisReport; info: AppInfo; onError: (message: Key) => void };
+const REFUSED: Record<TrashRefusal, Key> = {
+  malformed: "trashRoot",
+  root: "trashRoot",
+  system: "trashSystem",
+  resik: "trashResik",
+  parent: "trashParent",
+  link: "trashLink",
+  missing: "trashMissing",
+  unreadable: "trashUnreadable",
+};
 
-function Result({ report, info, onError }: ResultProps) {
+/** What the move button would take: a folder, a large file, or a project's node_modules. */
+type Pick = { path: string; name: string; bytes: number };
+type Asking = Pick & { appData: boolean };
+type Said = { tone: Tone; text: string };
+
+type ResultProps = {
+  report: AnalysisReport;
+  info: AppInfo;
+  onError: (message: Key) => void;
+  onReplace: (report: AnalysisReport) => void;
+};
+
+function Result({ report, info, onError, onReplace }: ResultProps) {
   const { t, lang } = useText();
   const { summary, tree, nodeModules } = report;
   const os = info.capabilities.os;
@@ -116,7 +139,12 @@ function Result({ report, info, onError }: ResultProps) {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set([tree.name]));
   const [active, setActive] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const rows = useMemo(() => flatten(tree, open, os === "windows" ? "\\" : "/"), [tree, open, os]);
+  const [asking, setAsking] = useState<Asking | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [said, setSaid] = useState<Said | null>(null);
+  const separator = os === "windows" ? "\\" : "/";
+  const bin = t(os === "windows" ? "binWindows" : "binOther");
+  const rows = useMemo(() => flatten(tree, open, separator), [tree, open, separator]);
 
   // Keys are paths; the row for loose files stands for its folder.
   const path = active?.replace("\0", "");
@@ -148,6 +176,65 @@ function Result({ report, info, onError }: ResultProps) {
     return true;
   }
 
+  function picked(): Pick | null {
+    if (!active) return null;
+    if (tab === "folders") {
+      const row = rows.find((r) => r.key === active);
+      return row && !row.loose && row.depth > 0 ? { path: row.path, name: row.name, bytes: row.bytes } : null;
+    }
+    if (tab === "bigFiles") {
+      const file = summary.bigFiles.find((f) => f.path === active);
+      return file ? { path: file.path, name: fileName(file.path), bytes: file.bytes } : null;
+    }
+    const project = nodeModules.find((p) => p.path === active);
+    const path = project && (project.path.endsWith(separator) ? project.path : project.path + separator) + "node_modules";
+    return project && path ? { path, name: "node_modules", bytes: project.bytes } : null;
+  }
+  const target = picked();
+
+  /** The item leaves the result on screen, as it left the disk. */
+  function forget(path: string) {
+    onReplace(withoutPath(report, path, separator).report);
+    setActive(null);
+  }
+
+  function refused(reason: TrashRefusal, path: string) {
+    setSaid({ tone: reason === "missing" ? "muted" : "danger", text: t(REFUSED[reason]) });
+    if (reason === "missing") forget(path);
+  }
+
+  async function ask(item: Pick) {
+    setSaid(null);
+    setBusy(true);
+    try {
+      const verdict = await api.trashCheck(item.path);
+      if (verdict.status === "refused") refused(verdict.reason, item.path);
+      else setAsking({ ...item, appData: verdict.warning === "appData" });
+    } catch {
+      setSaid({ tone: "danger", text: t("trashUnreadable") });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function move(item: Asking) {
+    setAsking(null);
+    setBusy(true);
+    try {
+      const { bytes, nodeModulesBytes } = withoutPath(report, item.path, separator);
+      const outcome = await api.moveToTrash(item.path, bytes || item.bytes, nodeModulesBytes);
+      if (outcome.status === "moved") {
+        setSaid({ tone: "ok", text: t("trashMoved", { name: item.name, bin }) });
+        forget(item.path);
+      } else if (outcome.status === "refused") refused(outcome.reason, item.path);
+      else setSaid({ tone: "danger", text: t("trashFailed", { bin, detail: outcome.detail }) });
+    } catch {
+      setSaid({ tone: "danger", text: t("trashFailed", { bin, detail: "" }).trim() });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const actions = (
     <>
       <Button icon={FolderOpen} disabled={!path} onClick={() => path && api.reveal(path).catch(() => onError("revealFailed"))}>
@@ -159,6 +246,9 @@ function Result({ report, info, onError }: ResultProps) {
         onClick={() => path && navigator.clipboard.writeText(path).then(() => setCopied(true), () => onError("pathCopyFailed"))}
       >
         {t(copied ? "copied" : "copyPath")}
+      </Button>
+      <Button icon={Trash2} disabled={!target || busy} onClick={() => target && ask(target)}>
+        {t("trashMove", { bin })}
       </Button>
     </>
   );
@@ -180,6 +270,18 @@ function Result({ report, info, onError }: ResultProps) {
             {t("openPrivacy")}
           </Button>
         </div>
+      )}
+      {said && <Notice tone={said.tone} text={said.text} onClose={() => setSaid(null)} />}
+      {asking && (
+        <Confirm
+          title={t("trashAsk", { name: asking.name, bin })}
+          text={t("trashAskText", { size: size(asking.bytes), folder: folderOf(asking.path), bin })}
+          action={t("trashConfirm")}
+          onConfirm={() => move(asking)}
+          onClose={() => setAsking(null)}
+        >
+          {asking.appData && <Status tone="warn">{t("trashAppData")}</Status>}
+        </Confirm>
       )}
       <Tabs
         label={t("analysis")}

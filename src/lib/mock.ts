@@ -419,6 +419,16 @@ export const mock: Api = {
   openSystemProtection: async () => {
     if (scenario === "bad") throw new Error("mock");
   },
+  trashCheck: async (path) => {
+    const p = path.toLowerCase();
+    if (/(^c:\\windows|program files|pagefile|hiberfil|^\/system|^\/usr)/.test(p)) return { status: "refused", reason: "system" };
+    if (/(\\|\/)(users|home)((\\|\/)[^\\/]+)?$|appdata$|appdata.local$|documents$/.test(p)) return { status: "refused", reason: "parent" };
+    return { status: "allowed", warning: p.includes("appdata") ? "appData" : "none" };
+  },
+  moveToTrash: async () => {
+    await new Promise((done) => setTimeout(done, 400));
+    return scenario === "bad" ? { status: "failed", detail: "The item is in use by another program." } : { status: "moved" };
+  },
   reveal: async () => {
     if (scenario === "bad") throw new Error("mock");
   },
