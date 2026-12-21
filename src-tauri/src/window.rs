@@ -17,6 +17,7 @@ use crate::schedule::{self, Schedule};
 use crate::settings::{self, Settings};
 use crate::startup;
 use crate::storage;
+use crate::trash::{self, TrashGuard};
 use crate::virus;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -372,6 +373,33 @@ fn last_analysis() -> Option<Summary> {
     Summary::load(&paths().ok()?.last_scan_file())
 }
 
+#[tauri::command(async)]
+fn trash_check(path: String) -> trash::Verdict {
+    match TrashGuard::for_current_user() {
+        Ok(guard) => trash::verdict(&guard, &path),
+        Err(_) => trash::Verdict::Refused { reason: trash::Refusal::Unreadable },
+    }
+}
+
+/// Moves one picked item to the Recycle Bin or Trash; `bytes` and `node_modules_bytes` are
+/// what the analysis counted in it, so the saved result can shrink by as much.
+#[tauri::command(async)]
+fn move_to_trash(path: String, bytes: u64, node_modules_bytes: u64) -> trash::Outcome {
+    let outcome = match TrashGuard::for_current_user() {
+        Ok(guard) => trash::move_to_trash(&guard, &path),
+        Err(e) => trash::Outcome::Failed { detail: format!("{} is not set", e.0) },
+    };
+    if outcome == trash::Outcome::Moved
+        && let Ok(paths) = paths()
+        && let Some(mut summary) = Summary::load(&paths.last_scan_file())
+    {
+        summary.forget(Os::current(), &path, bytes, node_modules_bytes);
+        let _ = summary.save(&paths.last_scan_file());
+    }
+    log("trash", json!({ "path": path, "bytes": bytes, "answer": outcome }));
+    outcome
+}
+
 /// The system's own folder dialog, opened at Downloads.
 #[tauri::command(async)]
 fn pick_folder(window: WebviewWindow) -> Option<String> {
@@ -583,6 +611,8 @@ pub fn run() {
             analyze,
             cancel_analysis,
             last_analysis,
+            trash_check,
+            move_to_trash,
             pick_folder,
             scan_virus,
             cancel_virus,
