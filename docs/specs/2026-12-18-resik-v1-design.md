@@ -45,7 +45,7 @@ Versi ini adalah rilis pertama, **1.0.0**, untuk ketiga OS sekaligus. Tidak ada 
 - Windows ARM, Linux ARM.
 
 **Anti-tujuan (gagal walau berfungsi)**
-- Menghapus satu saja file milik pengguna: dokumen, unduhan, proyek, foto, file di balik symlink/junction.
+- Menghapus satu saja file milik pengguna: dokumen, unduhan, proyek, foto, file di balik symlink/junction. Sejak 1.1.0, Analisis Disk boleh memindahkan item yang dipilih dan dikonfirmasi pengguna ke Recycle Bin atau Trash, tidak pernah menghapus permanen (lihat `2026-12-21-move-to-trash-design.md`).
 - Proses Resik tetap berjalan di latar belakang saat jendela ditutup.
 - Antivirus menandai Resik sebagai malware karena pola yang mencurigakan.
 - Menjanjikan pemindaian virus di OS yang tidak punya mesinnya.
@@ -132,7 +132,7 @@ Navigasi kiri, enam halaman. Urutan menu = urutan prioritas pengguna. Tabel di 6
   - Windows: tombol "Analisis lengkap sebagai Administrator".
   - macOS: folder yang dilindungi (Desktop, Documents, Downloads, Mail, dan lainnya) memicu izin privasi macOS. Bila hasil tidak lengkap, tampilkan panduan memberi Full Disk Access ke Resik dengan tombol "Buka pengaturan Privasi".
   - Linux: tombol "Analisis lengkap sebagai admin" (pkexec).
-- Aksi per baris hanya "Buka di file manager" dan "Salin path". **Tidak ada tombol hapus di halaman ini.**
+- Aksi per baris: "Buka di file manager", "Salin path", dan sejak 1.1.0 "Pindahkan ke Recycle Bin/Trash" dengan pagar dan konfirmasi sendiri (lihat `2026-12-21-move-to-trash-design.md`). **Tidak ada hapus permanen di halaman ini.**
 - Ringkasan hasil terakhir disimpan untuk halaman Ringkasan.
 
 ### 6.4 Pembersih
