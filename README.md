@@ -15,7 +15,7 @@ Aplikasi gratis dan open source untuk Windows, macOS, dan Linux. Resik menunjukk
 | Pantau CPU, RAM, dan disk | Ada | Ada | Ada |
 | Lihat dan akhiri proses | Ada | Ada | Ada |
 | Atur aplikasi startup | Ada | Hanya daftar | Ada |
-| Analisis isi disk | Ada | Ada | Ada |
+| Analisis isi disk, pindahkan ke Recycle Bin atau Trash | Ada | Ada | Ada |
 | Bersihkan cache | Ada | Ada | Ada |
 | Pindai virus | Microsoft Defender | ClamAV, bila terpasang | ClamAV, bila terpasang |
 | Optimasi | TRIM, hibernasi, komponen Windows lama | Hanya informasi | TRIM |
@@ -23,7 +23,8 @@ Aplikasi gratis dan open source untuk Windows, macOS, dan Linux. Resik menunjukk
 
 ## Yang tidak pernah dilakukan Resik
 
-- Menghapus dokumen, foto, unduhan, atau berkas lain milikmu. Pembersih hanya bekerja pada daftar cache yang tetap, dan halaman Analisis Disk tidak punya tombol hapus.
+- Menghapus dokumen, foto, unduhan, atau berkas lain milikmu atas pilihannya sendiri. Pembersih hanya bekerja pada daftar cache yang tetap.
+- Menghapus permanen dari Analisis Disk. Yang kamu pilih di sana hanya dipindahkan ke Recycle Bin atau Trash setelah kamu konfirmasi, dan bisa dikembalikan. Folder sistem dan folder seperti Documents atau AppData tidak bisa dipindahkan.
 - Menghapus riwayat, bookmark, login, atau kata sandi browser.
 - Mengosongkan Recycle Bin atau Trash tanpa kamu centang sendiri.
 - Berjalan terus di latar belakang. Jadwal dijalankan oleh penjadwal sistem, lalu selesai.
