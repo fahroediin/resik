@@ -24,6 +24,7 @@ mod schedule;
 mod startup;
 mod storage;
 mod tools;
+mod trash;
 mod virus;
 mod window;
 

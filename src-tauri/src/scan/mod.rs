@@ -399,6 +399,29 @@ impl Summary {
     pub fn load(file: &Path) -> Option<Self> {
         storage::read_json(file)
     }
+
+    /// What changes once `path` went to the Recycle Bin or Trash: its bytes, and the large
+    /// files and node_modules inside it, leave the result.
+    pub fn forget(&mut self, os: Os, path: &str, bytes: u64, node_modules_bytes: u64) {
+        let fold = |s: &str| if os == Os::Windows { s.to_lowercase() } else { s.to_string() };
+        let sep = os.separator();
+        let gone = fold(path.trim_end_matches(sep));
+        let inside = |other: &str| {
+            let other = fold(other);
+            other == gone || other.strip_prefix(&gone).is_some_and(|rest| rest.starts_with(sep))
+        };
+        let root = self.root.trim_end_matches(sep).to_string();
+        self.counted = self.counted.saturating_sub(bytes);
+        self.node_modules_bytes = self.node_modules_bytes.saturating_sub(node_modules_bytes);
+        self.big_files.retain(|f| !inside(&f.path));
+        self.top_folders.retain(|f| !inside(&format!("{root}{sep}{}", f.name)));
+        for folder in &mut self.top_folders {
+            let place = fold(&format!("{root}{sep}{}", folder.name));
+            if gone.strip_prefix(&place).is_some_and(|rest| rest.starts_with(sep)) {
+                folder.bytes = folder.bytes.saturating_sub(bytes);
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -610,6 +633,49 @@ mod tests {
         assert_eq!(Summary::load(&file), Some(summary));
         fs::write(&file, "broken").unwrap();
         assert_eq!(Summary::load(&file), None);
+    }
+
+    #[test]
+    fn a_moved_folder_leaves_the_saved_summary() {
+        let gb = 1024 * 1024 * 1024;
+        let big = |path: &str, bytes| BigFile { path: path.into(), bytes, kind: FileKind::Other };
+        let mut summary = Summary {
+            finished_at: "2026-12-21T10:00:00+07:00".into(),
+            root: r"C:\".into(),
+            counted: 100 * gb,
+            disk: None,
+            uncounted: None,
+            files: 10,
+            folders: 5,
+            unreadable: 0,
+            top_folders: vec![
+                FolderSize { name: "Users".into(), bytes: 60 * gb },
+                FolderSize { name: "Games".into(), bytes: 30 * gb },
+            ],
+            big_files: vec![
+                big(r"C:\Users\budi\Downloads\old.iso", 4 * gb),
+                big(r"C:\Users\budi\Videos\a.mp4", 2 * gb),
+                big(r"C:\Games\x.pak", 3 * gb),
+            ],
+            node_modules_bytes: 5 * gb,
+        };
+        // Case does not matter on Windows.
+        summary.forget(Os::Windows, r"c:\users\budi\downloads", 10 * gb, gb);
+        assert_eq!(summary.counted, 90 * gb);
+        assert_eq!(summary.top_folders[0].bytes, 50 * gb);
+        assert_eq!(summary.top_folders[1].bytes, 30 * gb);
+        assert_eq!(summary.big_files.len(), 2, "the file inside is gone from the list");
+        assert_eq!(summary.node_modules_bytes, 4 * gb);
+
+        summary.forget(Os::Windows, r"C:\Games", 30 * gb, 0);
+        assert_eq!(summary.top_folders.len(), 1, "a moved top folder leaves the list");
+        assert_eq!(summary.big_files.len(), 1);
+        assert_eq!(summary.counted, 60 * gb);
+
+        let mut linux = Summary { root: "/home/budi".into(), top_folders: vec![FolderSize { name: "Unduhan".into(), bytes: 8 * gb }], big_files: vec![big("/home/budi/Unduhan2/x", gb)], ..summary };
+        linux.forget(Os::Linux, "/home/budi/Unduhan", 8 * gb, 0);
+        assert!(linux.top_folders.is_empty());
+        assert_eq!(linux.big_files.len(), 1, "a folder with a longer name is another folder");
     }
 
     #[cfg(windows)]

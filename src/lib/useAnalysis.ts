@@ -10,6 +10,8 @@ export type Analysis = {
   start: (mount: string, admin: boolean) => void;
   cancel: () => void;
   dismiss: () => void;
+  /** After an item went to the Recycle Bin or Trash. */
+  replace: (report: AnalysisReport) => void;
 };
 
 /** Lives above the pages, so an analysis goes on while another page is open. */
@@ -36,5 +38,5 @@ export function useAnalysis(): Analysis {
   }, []);
   const cancel = useCallback(() => void api.cancelAnalysis().catch(() => {}), []);
   const dismiss = useCallback(() => setEnded(null), []);
-  return { run, report, ended, start, cancel, dismiss };
+  return { run, report, ended, start, cancel, dismiss, replace: setReport };
 }
