@@ -415,22 +415,31 @@ select:hover {
   min-height: 0;
 }
 
+/* In a narrow window the actions move up to a row of their own, still on the right,
+   so the tabs keep their line and the border under them. */
 .tabs {
   display: flex;
+  flex-wrap: wrap-reverse;
   align-items: flex-end;
   justify-content: space-between;
-  gap: var(--sp-4);
+  column-gap: var(--sp-4);
   border-bottom: 1px solid var(--border);
 }
 
 .tabs [role="tablist"] {
   display: flex;
+  flex-shrink: 0;
   gap: var(--sp-4);
+}
+
+.tabs [role="tab"] {
+  white-space: nowrap;
 }
 
 .tabs-actions {
   display: flex;
   gap: var(--sp-2);
+  margin-left: auto;
   padding-bottom: var(--sp-2);
 }
 
@@ -456,6 +465,13 @@ select:hover {
   align-items: center;
   gap: var(--sp-4);
   min-height: var(--ctl);
+}
+
+/* A long disk name gives way first, so the buttons stay inside a narrow window. */
+.toolbar select {
+  flex: 0 1 auto;
+  min-width: 120px;
+  text-overflow: ellipsis;
 }
 
 .toolbar-end {
