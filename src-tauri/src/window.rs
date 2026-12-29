@@ -2,6 +2,7 @@
 
 use crate::analysis::{self, while_ticking};
 use crate::applog::{self, Trigger};
+use crate::bin;
 use crate::cleaner::run::{self as clean, Cleaner};
 use crate::cli::ElevatedAction;
 use crate::elevation::{self, Outcome, StartupSwitch};
@@ -400,6 +401,31 @@ fn move_to_trash(path: String, bytes: u64, node_modules_bytes: u64) -> trash::Ou
     outcome
 }
 
+#[tauri::command(async)]
+fn bin_items() -> Result<Vec<bin::BinItem>, String> {
+    bin::items()
+}
+
+#[tauri::command(async)]
+fn bin_folder_sizes() -> Result<Vec<bin::FolderSize>, String> {
+    bin::folder_sizes()
+}
+
+/// Deletes one item of the Recycle Bin or Trash for good; the page has asked already.
+#[tauri::command(async)]
+fn bin_delete(id: String) -> bin::Deletion {
+    let (item, outcome) = bin::delete(&id);
+    log("bin", json!({ "action": "delete", "path": item.map(|i| i.path), "answer": outcome }));
+    outcome
+}
+
+#[tauri::command(async)]
+fn bin_restore(id: String) -> bin::Restoration {
+    let (item, outcome) = bin::restore(&id);
+    log("bin", json!({ "action": "restore", "path": item.map(|i| i.path), "answer": outcome }));
+    outcome
+}
+
 /// The system's own folder dialog, opened at Downloads.
 #[tauri::command(async)]
 fn pick_folder(window: WebviewWindow) -> Option<String> {
@@ -613,6 +639,10 @@ pub fn run() {
             last_analysis,
             trash_check,
             move_to_trash,
+            bin_items,
+            bin_folder_sizes,
+            bin_delete,
+            bin_restore,
             pick_folder,
             scan_virus,
             cancel_virus,

@@ -1,5 +1,6 @@
 mod analysis;
 mod applog;
+mod bin;
 #[allow(dead_code)]
 mod cleaner;
 mod cli;

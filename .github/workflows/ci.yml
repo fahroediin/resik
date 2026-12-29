@@ -66,6 +66,10 @@ jobs:
       - name: Move to trash for real
         run: cargo test --manifest-path src-tauri/Cargo.toml --lib trash::tests::a_picked_folder_goes_to_the_trash -- --ignored --exact
 
+      - name: Delete from and restore out of the trash for real
+        if: runner.os != 'macOS'
+        run: cargo test --manifest-path src-tauri/Cargo.toml --lib bin::tests -- --ignored --test-threads 1
+
       - name: Clippy
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
