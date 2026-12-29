@@ -68,6 +68,7 @@ Teks dalam tanda kutip adalah teks di layar dalam bahasa Inggris. Di Linux, "Rec
 - Crate hanya memberi jumlah isi untuk folder, bukan ukurannya. Ukuran folder dihitung sendiri di latar belakang; sampai selesai kolomnya menampilkan "...".
 - Sebelum memulihkan, Resik memeriksa bahwa folder asal ada dan nama itu belum dipakai. Crate memeriksa sekali lagi tepat sebelum memindahkan; di antara pemeriksaan itu dan pemindahannya masih ada celah sangat singkat yang tidak bisa ditutup dari Resik.
 - Setelah menghapus, daftar dibaca ulang. Pesan berhasil hanya tampil bila item memang sudah tidak ada.
+- Di Linux berkas yang sedang dibuka tetap bisa dihapus, jadi kegagalan di sana biasanya soal izin. Pesannya "Not all of it could be deleted." disertai alasan dari sistem, bukan pesan AC-T19.
 - Log harian mencatat `kind: "bin"`, aksi, lokasi asal, ukuran, dan hasil.
 - README dua bahasa, "Yang tidak pernah dilakukan Resik", diubah: hapus permanen hanya untuk item yang dipilih pengguna di Recycle Bin dan dikonfirmasi.
 
@@ -76,6 +77,7 @@ Teks dalam tanda kutip adalah teks di layar dalam bahasa Inggris. Di Linux, "Rec
 Otomatis:
 - Id yang tidak ada di Recycle Bin ditolak, termasuk path berkas biasa.
 - CI Windows dan Linux: dua item uji dibuang, satu dihapus permanen, satunya masih ada lalu dipulihkan dengan isi yang sama.
+- CI Windows: folder berisi satu berkas terkunci tetap terdaftar di Recycle Bin setelah hapus permanen gagal sebagian.
 - Pemulihan ke tempat yang sudah terisi tidak menimpa berkas di sana.
 
 Manual (Fahrudin): AC-T14 sampai AC-T18 dan AC-T22 memakai berkas uji di jendela asli.

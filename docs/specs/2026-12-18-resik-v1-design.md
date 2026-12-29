@@ -45,7 +45,7 @@ Versi ini adalah rilis pertama, **1.0.0**, untuk ketiga OS sekaligus. Tidak ada 
 - Windows ARM, Linux ARM.
 
 **Anti-tujuan (gagal walau berfungsi)**
-- Menghapus satu saja file milik pengguna: dokumen, unduhan, proyek, foto, file di balik symlink/junction. Sejak 1.1.0, Analisis Disk boleh memindahkan item yang dipilih dan dikonfirmasi pengguna ke Recycle Bin atau Trash, tidak pernah menghapus permanen (lihat `2026-12-21-move-to-trash-design.md`).
+- Menghapus satu saja file milik pengguna: dokumen, unduhan, proyek, foto, file di balik symlink/junction. Sejak 1.1.0, Analisis Disk boleh memindahkan item yang dipilih dan dikonfirmasi pengguna ke Recycle Bin atau Trash, tidak pernah menghapus permanen (lihat `2026-12-21-move-to-trash-design.md`). Hapus permanen hanya untuk satu item yang sudah ada di Recycle Bin atau Trash, dipilih dan dikonfirmasi pengguna (lihat `2026-12-29-recycle-bin-design.md`).
 - Proses Resik tetap berjalan di latar belakang saat jendela ditutup.
 - Antivirus menandai Resik sebagai malware karena pola yang mencurigakan.
 - Menjanjikan pemindaian virus di OS yang tidak punya mesinnya.

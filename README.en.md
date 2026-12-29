@@ -16,6 +16,7 @@ A free, open source app for Windows, macOS and Linux. Resik shows what slows the
 | List and end processes | Yes | Yes | Yes |
 | Manage startup apps | Yes | List only | Yes |
 | See what fills the disk, move it to the Recycle Bin or Trash | Yes | Yes | Yes |
+| Restore or permanently delete one item in the Recycle Bin or Trash | Yes | Not yet | Yes |
 | Clean caches | Yes | Yes | Yes |
 | Scan for viruses | Microsoft Defender | ClamAV, if installed | ClamAV, if installed |
 | Optimize | TRIM, hibernation, old Windows components | Information only | TRIM |
@@ -24,7 +25,7 @@ A free, open source app for Windows, macOS and Linux. Resik shows what slows the
 ## What Resik never does
 
 - Delete your documents, photos, downloads or other files on its own. The cleaner only works on a fixed list of caches.
-- Delete for good from Disk Analysis. What you pick there only goes to the Recycle Bin or Trash after you confirm, and you can restore it. System folders and folders such as Documents or AppData cannot be moved.
+- Delete for good from Disk Analysis. What you pick there only goes to the Recycle Bin or Trash after you confirm, and you can restore it. Permanent deletion is only on the Cleaner page, for one item you pick inside the Recycle Bin or Trash and confirm. System folders and folders such as Documents or AppData cannot be moved.
 - Delete browser history, bookmarks, logins or passwords.
 - Empty the Recycle Bin or Trash unless you tick it yourself.
 - Keep running in the background. The system's scheduler starts a planned job, and the job ends.
