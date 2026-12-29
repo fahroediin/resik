@@ -18,6 +18,8 @@ type Props<T> = {
   /** Keys beyond moving; returns whether the key was used. */
   onKey?: (e: KeyboardEvent) => boolean;
   busy?: boolean;
+  /** Keep the active row in view when the rows change places. */
+  follow?: boolean;
   /** Shown inside the empty table. */
   note?: ReactNode;
 };
@@ -38,14 +40,23 @@ export function VirtualTable<T>(props: Props<T>) {
     return () => watch.disconnect();
   }, []);
 
-  function move(index: number) {
-    const next = Math.min(rows.length - 1, Math.max(0, index));
+  useEffect(() => {
+    if (props.follow && active >= 0) show(active);
+  }, [props.follow, active]);
+
+  function show(index: number) {
     const el = body.current;
-    if (!el || next < 0) return;
-    onActive(rowKey(rows[next]));
-    const top = next * ROW_HEIGHT;
+    if (!el) return;
+    const top = index * ROW_HEIGHT;
     if (top < el.scrollTop) el.scrollTop = top;
     else if (top + ROW_HEIGHT > el.scrollTop + el.clientHeight) el.scrollTop = top + ROW_HEIGHT - el.clientHeight;
+  }
+
+  function move(index: number) {
+    const next = Math.min(rows.length - 1, Math.max(0, index));
+    if (next < 0) return;
+    onActive(rowKey(rows[next]));
+    show(next);
   }
 
   function onKeyDown(e: KeyboardEvent) {

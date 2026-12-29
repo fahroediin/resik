@@ -1,5 +1,5 @@
 /** Sample data for layout work in a browser: ?os=linux, ?case=bad or ?case=empty; ?virus=passive and so on. */
-import type { AnalysisReport, Api, Capabilities, CleanItem, Details, ProcessRow, Schedule, ScheduleStatus, Settings, StartupItem, Threat, Virus } from "./api";
+import type { AnalysisReport, Api, BinItem, Capabilities, CleanItem, Details, ProcessRow, Schedule, ScheduleStatus, Settings, StartupItem, Threat, Virus } from "./api";
 import { DEFAULT_SCHEDULE } from "./schedule";
 
 const params = new URLSearchParams(location.search);
@@ -150,6 +150,25 @@ let cleanable: CleanItem[] =
     : os === "macos"
       ? [target("user-logs", "system", 85), ...shared, target("xcode-derived-data", "developer", 9211), target("trash", "trash", 2048)]
       : [target("thumbnails", "system", 120), target("apt", "system", 640, admin), target("journal", "system", null, admin), ...shared, target("trash", "trash", 2048)];
+let binned: BinItem[] =
+  scenario === "empty"
+    ? []
+    : (
+        [
+          ["ubuntu-24.04-desktop.iso", ["Users", "budi", "Downloads"], 2, 6114, false],
+          ["proyek-lama", ["Users", "budi", "code"], 5, null, true],
+          ["rekaman-rapat.mp4", ["Users", "budi", "Videos"], 12, 812, false],
+          ["catatan.txt", ["Users", "budi", "Desktop"], 40, 0.01, false],
+        ] as const
+      ).map(([name, folder, days, mb, isFolder], i) => ({
+        id: `bin-${i}`,
+        name,
+        folder: at(...folder),
+        path: at(...folder, name),
+        deletedAt: Date.parse(daysAgo(days)) / 1000,
+        bytes: mb === null ? null : mb * 1024 ** 2,
+        isFolder,
+      }));
 let sweeping = false;
 let cleanHandler: Parameters<Api["onCleaning"]>[0] = () => {};
 
@@ -425,9 +444,29 @@ export const mock: Api = {
     if (/(\\|\/)(users|home)((\\|\/)[^\\/]+)?$|appdata$|appdata.local$|documents$/.test(p)) return { status: "refused", reason: "parent" };
     return { status: "allowed", warning: p.includes("appdata") ? "appData" : "none" };
   },
-  moveToTrash: async () => {
+  moveToTrash: async (path, bytes) => {
     await new Promise((done) => setTimeout(done, 400));
-    return scenario === "bad" ? { status: "failed", detail: "The item is in use by another program." } : { status: "moved" };
+    if (scenario === "bad") return { status: "failed", detail: "The item is in use by another program." };
+    const cut = Math.max(path.lastIndexOf("\\"), path.lastIndexOf("/"));
+    const [folder, name] = [path.slice(0, cut), path.slice(cut + 1)];
+    binned = [...binned, { id: `bin-${path}`, name, folder, path, deletedAt: Date.now() / 1000, bytes, isFolder: false }];
+    return { status: "moved" };
+  },
+  binItems: async () => binned,
+  binFolderSizes: async () => {
+    await new Promise((done) => setTimeout(done, 1200));
+    return binned.filter((i) => i.isFolder).map((i) => ({ id: i.id, bytes: 1900 * 1024 ** 2, atLeast: false }));
+  },
+  binDelete: async (id) => {
+    await new Promise((done) => setTimeout(done, 600));
+    if (scenario === "bad") return { status: "kept", detail: "in use" };
+    binned = binned.filter((i) => i.id !== id);
+    return { status: "deleted" };
+  },
+  binRestore: async (id) => {
+    if (scenario === "bad") return { status: "occupied" };
+    binned = binned.filter((i) => i.id !== id);
+    return { status: "restored" };
   },
   reveal: async () => {
     if (scenario === "bad") throw new Error("mock");

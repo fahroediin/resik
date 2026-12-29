@@ -730,11 +730,15 @@ input::placeholder {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 80px;
 }
 
+.bin-table :is(.table-head, .table-row) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 112px 80px;
+}
+
 .modules-table :is(.table-head, .table-row) {
   grid-template-columns: minmax(0, 1fr) 80px;
 }
 
-:is(.tree-table, .files-table, .modules-table) :is(.table-head, .table-row) > div:last-child,
+:is(.tree-table, .files-table, .modules-table, .bin-table) :is(.table-head, .table-row) > div:last-child,
 .tree-table :is(.table-head, .table-row) > div:nth-child(3) {
   text-align: right;
 }
