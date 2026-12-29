@@ -118,6 +118,27 @@ export type TrashOutcome =
   | { status: "moved" }
   | { status: "refused"; reason: TrashRefusal }
   | { status: "failed"; detail: string };
+/** One thing in the Recycle Bin or Trash; `path` is where it was. */
+export type BinItem = {
+  id: string;
+  name: string;
+  folder: string;
+  path: string;
+  /** Seconds since 1970. */
+  deletedAt: number | null;
+  /** null for a folder that is not counted yet, or when it cannot be read. */
+  bytes: number | null;
+  atLeast?: boolean;
+  isFolder: boolean;
+};
+export type BinFolderSize = { id: string; bytes: number; atLeast: boolean };
+export type BinDeletion = { status: "deleted" } | { status: "missing" } | { status: "kept" | "failed"; detail: string };
+export type BinRestoration =
+  | { status: "restored" }
+  | { status: "missing" }
+  | { status: "occupied" }
+  | { status: "noFolder" }
+  | { status: "failed"; detail: string };
 /** How an action ended that may need admin rights. */
 export type Answer<T> =
   | { status: "done"; result: T }
@@ -241,6 +262,12 @@ const tauri = {
   /** Never deletes for good; `bytes` is what the analysis counted in it. */
   moveToTrash: (path: string, bytes: number, nodeModulesBytes: number) =>
     invoke<TrashOutcome>("move_to_trash", { path, bytes, nodeModulesBytes }),
+  /** Not on macOS, which offers no list of its Trash. */
+  binItems: () => invoke<BinItem[]>("bin_items"),
+  binFolderSizes: () => invoke<BinFolderSize[]>("bin_folder_sizes"),
+  /** Deletes for good, and only what is in the Recycle Bin or Trash. */
+  binDelete: (id: string) => invoke<BinDeletion>("bin_delete", { id }),
+  binRestore: (id: string) => invoke<BinRestoration>("bin_restore", { id }),
   pickFolder: () => invoke<string | null>("pick_folder"),
   scanVirus: (request: ScanRequest) => invoke<Answer<ScanReport>>("scan_virus", { request }),
   cancelVirus: () => invoke<void>("cancel_virus"),

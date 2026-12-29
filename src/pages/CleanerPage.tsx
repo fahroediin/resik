@@ -6,11 +6,13 @@ import { Meter } from "../components/Meter";
 import { Notice } from "../components/Notice";
 import { PageState } from "../components/PageState";
 import { Status, type Tone } from "../components/Status";
+import { Tabs } from "../components/Tabs";
 import type { AppInfo, CleanGroup, CleanItem, CleanOutcome, CleanReport } from "../lib/api";
 import { GROUPS, defaultChoice, isMinimum, picked, targetText, toggleAll, totalBytes } from "../lib/cleaning";
 import { formatCount, formatDuration, formatSize, type Lang } from "../lib/format";
 import { useText, type Key } from "../lib/i18n";
 import type { CleanRun, Cleaning } from "../lib/useCleaning";
+import { BinTab } from "./BinTab";
 
 const GROUP_NAME: Record<CleanGroup, Key> = {
   system: "groupSystem",
@@ -29,7 +31,29 @@ type Props = {
   onSave: (ids: string[]) => void;
 };
 
-export function CleanerPage({ info, cleaning, stamp, saved, onSave }: Props) {
+/** `binFrom` opens the Recycle Bin with the item selected that was at that place. */
+export function CleanerPage({ binFrom, ...props }: Props & { binFrom: string | null }) {
+  const { t } = useText();
+  const { info, stamp } = props;
+  const [tab, setTab] = useState<"clean" | "bin">(binFrom ? "bin" : "clean");
+  // macOS offers no list of its Trash.
+  if (info.capabilities.os === "macos") return <CleanTab {...props} />;
+  return (
+    <Tabs
+      label={t("cleaner")}
+      tabs={[
+        { name: "clean", label: t("tabCleanable") },
+        { name: "bin", label: t(info.capabilities.os === "windows" ? "binWindows" : "binOther") },
+      ]}
+      selected={tab}
+      onSelect={setTab}
+    >
+      {tab === "clean" ? <CleanTab {...props} /> : <BinTab info={info} stamp={stamp} from={binFrom} />}
+    </Tabs>
+  );
+}
+
+function CleanTab({ info, cleaning, stamp, saved, onSave }: Props) {
   const { t, lang } = useText();
   const { items, measuring, run, report, failed, measure, start } = cleaning;
   const [trash, setTrash] = useState<ReadonlySet<string>>(new Set());

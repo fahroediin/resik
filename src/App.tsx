@@ -37,6 +37,12 @@ export default function App() {
   const [saveFailed, setSaveFailed] = useState(false);
   const [error, setError] = useState<Key | null>(null);
   const [page, setPage] = useState<Page>("overview");
+  /** Where the item was that the Recycle Bin should open with. */
+  const [binFrom, setBinFrom] = useState<string | null>(null);
+  const open = useCallback((next: Page, from: string | null = null) => {
+    setBinFrom(from);
+    setPage(next);
+  }, []);
   const [live, setLive] = useState<Live | null>(null);
   const [details, setDetails] = useState<Details | null>(null);
   const [stamp, setStamp] = useState(0);
@@ -101,13 +107,13 @@ export default function App() {
       if (!action) return;
       // Also keeps Ctrl+R from reloading the web view.
       e.preventDefault();
-      if ("page" in action) setPage(MAIN[action.page].page);
+      if ("page" in action) open(MAIN[action.page].page);
       else if ("refresh" in action) refresh();
       else document.getElementById("search")?.focus();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [os, refresh]);
+  }, [os, refresh, open]);
 
   useEffect(() => {
     if (!error) return;
@@ -136,7 +142,7 @@ export default function App() {
       type="button"
       className="nav-item"
       aria-current={page === target ? "page" : undefined}
-      onClick={() => setPage(target)}
+      onClick={() => open(target)}
     >
       <Icon size={16} aria-hidden />
       {t(target)}
@@ -160,14 +166,21 @@ export default function App() {
             <span>{t(info.admin ? "adminYes" : "adminNo")}</span>
           </header>
           {page === "overview" ? (
-            <Overview live={live} os={os} details={details} onOpenCleaner={() => setPage("cleaner")} />
+            <Overview live={live} os={os} details={details} onOpenCleaner={() => open("cleaner")} />
           ) : page === "processes" ? (
             <Processes info={info} stamp={stamp} />
           ) : page === "analysis" ? (
-            <AnalysisPage info={info} disks={live?.sample.disks ?? []} analysis={analysis} onError={setError} />
+            <AnalysisPage
+              info={info}
+              disks={live?.sample.disks ?? []}
+              analysis={analysis}
+              onError={setError}
+              onOpenBin={(from) => open("cleaner", from)}
+            />
           ) : page === "cleaner" ? (
             <CleanerPage
               info={info}
+              binFrom={binFrom}
               cleaning={cleaning}
               stamp={stamp}
               saved={settings.cleanTargets}

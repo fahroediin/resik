@@ -14,9 +14,16 @@ import { useText, type Key } from "../lib/i18n";
 import { fileName, flatten, folderOf, parentKey, withoutPath } from "../lib/tree";
 import type { Analysis, Run } from "../lib/useAnalysis";
 
-type Props = { info: AppInfo; disks: Disk[]; analysis: Analysis; onError: (message: Key) => void };
+type Props = {
+  info: AppInfo;
+  disks: Disk[];
+  analysis: Analysis;
+  onError: (message: Key) => void;
+  /** Shows the Recycle Bin with the item selected that was at this place. */
+  onOpenBin: (from: string) => void;
+};
 
-export function AnalysisPage({ info, disks, analysis, onError }: Props) {
+export function AnalysisPage({ info, disks, analysis, onError, onOpenBin }: Props) {
   const { t } = useText();
   const { run, report, ended, start } = analysis;
   const [picked, setPicked] = useState<string | null>(null);
@@ -57,7 +64,14 @@ export function AnalysisPage({ info, disks, analysis, onError }: Props) {
       {run ? (
         <Running run={run} disk={disk} onCancel={analysis.cancel} />
       ) : report ? (
-        <Result key={report.summary.finishedAt} report={report} info={info} onError={onError} onReplace={analysis.replace} />
+        <Result
+          key={report.summary.finishedAt}
+          report={report}
+          info={info}
+          onError={onError}
+          onReplace={analysis.replace}
+          onOpenBin={onOpenBin}
+        />
       ) : (
         <PageState icon={ChartPie} title={t("analysisEmpty")} hint={t("analysisEmptyHint")} />
       )}
@@ -122,16 +136,17 @@ const REFUSED: Record<TrashRefusal, Key> = {
 /** What the move button would take: a folder, a large file, or a project's node_modules. */
 type Pick = { path: string; name: string; bytes: number };
 type Asking = Pick & { appData: boolean };
-type Said = { tone: Tone; text: string };
+type Said = { tone: Tone; text: string; moved?: string };
 
 type ResultProps = {
   report: AnalysisReport;
   info: AppInfo;
   onError: (message: Key) => void;
   onReplace: (report: AnalysisReport) => void;
+  onOpenBin: (from: string) => void;
 };
 
-function Result({ report, info, onError, onReplace }: ResultProps) {
+function Result({ report, info, onError, onReplace, onOpenBin }: ResultProps) {
   const { t, lang } = useText();
   const { summary, tree, nodeModules } = report;
   const os = info.capabilities.os;
@@ -224,7 +239,7 @@ function Result({ report, info, onError, onReplace }: ResultProps) {
       const { bytes, nodeModulesBytes } = withoutPath(report, item.path, separator);
       const outcome = await api.moveToTrash(item.path, bytes || item.bytes, nodeModulesBytes);
       if (outcome.status === "moved") {
-        setSaid({ tone: "ok", text: t("trashMoved", { name: item.name, bin }) });
+        setSaid({ tone: "ok", text: t("trashMoved", { name: item.name, bin }), moved: item.path });
         forget(item.path);
       } else if (outcome.status === "refused") refused(outcome.reason, item.path);
       else setSaid({ tone: "danger", text: t("trashFailed", { bin, detail: outcome.detail }) });
@@ -271,7 +286,20 @@ function Result({ report, info, onError, onReplace }: ResultProps) {
           </Button>
         </div>
       )}
-      {said && <Notice tone={said.tone} text={said.text} onClose={() => setSaid(null)} />}
+      {said && (
+        <Notice
+          tone={said.tone}
+          text={said.text}
+          action={
+            said.moved && os !== "macos" ? (
+              <Button icon={Trash2} onClick={() => said.moved && onOpenBin(said.moved)}>
+                {t("binOpen", { bin })}
+              </Button>
+            ) : undefined
+          }
+          onClose={() => setSaid(null)}
+        />
+      )}
       {asking && (
         <Confirm
           title={t("trashAsk", { name: asking.name, bin })}
